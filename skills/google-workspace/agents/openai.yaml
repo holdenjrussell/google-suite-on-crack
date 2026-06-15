@@ -1,0 +1,4 @@
+interface:
+  display_name: "Google Workspace"
+  short_description: "Create Docs, Sheets, Slides, Drive files"
+  default_prompt: "Use $google-workspace to create a polished Google Slides deck from my brief."

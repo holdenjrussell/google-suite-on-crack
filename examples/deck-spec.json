@@ -1,0 +1,60 @@
+{
+  "theme": {
+    "dark": "1F2937",
+    "accent": "2563EB",
+    "accent2": "10B981",
+    "bg": "FFFFFF",
+    "headingFont": "Aptos Display",
+    "bodyFont": "Aptos"
+  },
+  "slides": [
+    {
+      "layout": "title",
+      "data": {
+        "title": "Quarterly Review",
+        "subtitle": "June 2026"
+      }
+    },
+    {
+      "layout": "kpi",
+      "data": {
+        "title": "Key Metrics",
+        "kpis": [
+          {
+            "value": "$42K",
+            "label": "Revenue",
+            "icon": "FaDollarSign"
+          },
+          {
+            "value": "4.1%",
+            "label": "Conversion",
+            "icon": "FaChartLine"
+          },
+          {
+            "value": "7",
+            "label": "Open Tasks",
+            "icon": "FaCheckCircle"
+          }
+        ]
+      }
+    },
+    {
+      "layout": "content",
+      "data": {
+        "title": "Findings",
+        "bullets": [
+          "Retention improved over the prior period",
+          "Paid efficiency declined and needs owner review",
+          "Operations is ready for the next milestone"
+        ]
+      }
+    },
+    {
+      "layout": "closing",
+      "data": {
+        "title": "Next Steps",
+        "subtitle": "Review owners and deadlines"
+      }
+    }
+  ]
+}

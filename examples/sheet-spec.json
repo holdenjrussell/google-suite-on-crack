@@ -1,0 +1,25 @@
+{
+  "sheets": [
+    {
+      "name": "Summary",
+      "frozenRows": 1,
+      "tabColor": "2563EB",
+      "data": [
+        ["Metric", "Value", "Owner"],
+        ["Revenue", 42000, "Finance"],
+        ["Conversion Rate", 0.041, "Growth"],
+        ["Open Tasks", 7, "Operations"]
+      ],
+      "styles": [
+        {
+          "range": "B2:B2",
+          "numberFormat": "$#,##0"
+        },
+        {
+          "range": "B3:B3",
+          "numberFormat": "0.00%"
+        }
+      ]
+    }
+  ]
+}

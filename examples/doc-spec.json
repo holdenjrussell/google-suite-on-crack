@@ -1,0 +1,44 @@
+{
+  "theme": {
+    "dark": "1F2937",
+    "accent": "2563EB",
+    "accent2": "10B981",
+    "lightBg": "F8FAFC"
+  },
+  "sections": [
+    {
+      "children": [
+        {
+          "type": "heading",
+          "level": 1,
+          "text": "Operating Memo"
+        },
+        {
+          "type": "subtitle",
+          "text": "Prepared for the leadership team"
+        },
+        {
+          "type": "accentBar",
+          "color": "2563EB"
+        },
+        {
+          "type": "paragraph",
+          "text": "This memo summarizes the decision, context, and next steps."
+        },
+        {
+          "type": "table",
+          "headers": ["Area", "Owner", "Status"],
+          "rows": [
+            ["Launch", "Team", "Ready"],
+            ["QA", "Operations", "In Progress"]
+          ]
+        },
+        {
+          "type": "callout",
+          "title": "Decision",
+          "body": "Proceed with the next milestone after stakeholder review."
+        }
+      ]
+    }
+  ]
+}

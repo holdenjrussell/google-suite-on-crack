@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="${HERMES_PROFILE_ROOT:-$HOME/.hermes}"
+SCRIPT="$ROOT/skills/google-workspace/scripts/google_workspace.py"
+export HERMES_PROFILE_ROOT="$ROOT"
+if command -v uv >/dev/null 2>&1; then
+  exec uv run "$SCRIPT" "$@"
+fi
+exec python3 "$SCRIPT" "$@"

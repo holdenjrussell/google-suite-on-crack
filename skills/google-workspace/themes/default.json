@@ -1,0 +1,22 @@
+{
+  "name": "default",
+  "colors": {
+    "primary": "#1F2937",
+    "secondary": "#374151",
+    "accent": "#2563EB",
+    "highlight": "#10B981",
+    "background": "#FFFFFF",
+    "surface": "#F8FAFC",
+    "textPrimary": "#111827",
+    "textSecondary": "#4B5563",
+    "border": "#D1D5DB",
+    "success": "#16A34A",
+    "warning": "#F59E0B",
+    "error": "#DC2626"
+  },
+  "fonts": {
+    "heading": "Aptos Display",
+    "body": "Aptos",
+    "mono": "Roboto Mono"
+  }
+}
