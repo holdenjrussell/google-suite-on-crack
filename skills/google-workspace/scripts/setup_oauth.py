@@ -32,7 +32,7 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_env_root = os.environ.get("HERMES_PROFILE_ROOT")
+_env_root = os.environ.get("HERMES_STATE_DIR") or os.environ.get("HERMES_PROFILE_ROOT")
 SKILL_DIR = pathlib.Path(_env_root) / "skills" / "google-workspace" if _env_root else pathlib.Path(__file__).parent.parent
 OAUTH_CLIENT_FILE = SKILL_DIR / ".oauth-client.json"
 
@@ -48,10 +48,14 @@ SCOPES = [
 
 
 def _workspace_root():
-    """Derive workspace root: <root>/skills/<name>/scripts/<this> -> climb 4 dirs."""
-    env_root = os.environ.get("HERMES_PROFILE_ROOT")
+    """Derive profile root from either Hermes or legacy flat skill layouts."""
+    env_root = os.environ.get("HERMES_STATE_DIR") or os.environ.get("HERMES_PROFILE_ROOT")
     if env_root:
         return pathlib.Path(env_root)
+    script_dir = pathlib.Path(__file__).parent
+    parts = script_dir.parts
+    if "skills" in parts:
+        return pathlib.Path(*parts[: parts.index("skills")])
     return pathlib.Path(__file__).parent.parent.parent.parent
 
 

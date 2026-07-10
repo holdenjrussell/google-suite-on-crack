@@ -25,6 +25,46 @@ const {
   VerticalAlign, PageBreak, ExternalHyperlink,
 } = require("docx");
 
+// ── Typography tokens ───────────────────────────────────────────────
+// Set from the resolved theme at build time. Fonts MUST exist in Google
+// Docs so DOCX→Docs conversion never substitutes (BANNED: Calibri, Aptos,
+// Segoe UI). Defaults: Montserrat headings / Inter body.
+let BODY_FONT = "Inter";
+let HEADING_FONT = "Montserrat";
+
+const DOC_FONT_REPLACEMENTS = {
+  "calibri": "Inter", "aptos": "Inter", "aptos display": "Montserrat",
+  "segoe ui": "Inter", "helvetica neue": "Inter",
+};
+
+function docSafeFont(name, fallback) {
+  if (!name) return fallback;
+  const repl = DOC_FONT_REPLACEMENTS[String(name).trim().toLowerCase()];
+  if (repl) {
+    process.stderr.write(`WARNING: font "${name}" is not available in Google Docs; using "${repl}"\n`);
+    return repl;
+  }
+  return name;
+}
+
+function loadSharedDocTheme(name) {
+  try {
+    const p = path.join(__dirname, "..", "..", "themes", `${name}.json`);
+    if (fs.existsSync(p)) {
+      const t = JSON.parse(fs.readFileSync(p, "utf8"));
+      const pal = t.palette || {};
+      const strip = (v) => String(v || "").replace("#", "");
+      return {
+        dark: strip(pal.primary), accent: strip(pal.accent), accent2: strip(pal.accent2),
+        lightBg: strip(pal.surface), medGray: strip(pal.muted),
+        good: strip(pal.good), bad: strip(pal.bad), warn: strip(pal.warn),
+        headingFont: t.fonts && t.fonts.heading, bodyFont: t.fonts && t.fonts.body,
+      };
+    }
+  } catch (e) { /* fall through */ }
+  return null;
+}
+
 // ── Page geometry (US Letter, 0.8" L/R margins, 0.7" T/B) ──────────
 const PAGE_WIDTH  = 12240;  // DXA
 const PAGE_HEIGHT = 15840;  // DXA
@@ -52,6 +92,13 @@ function noBorders() {
     left:   { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
     right:  { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
   };
+}
+
+/** True for values that read as numbers/currency/percent/ratios — right-align these in tables. */
+function looksNumeric(val) {
+  if (typeof val === "number") return true;
+  const s = String(val).trim();
+  return /^[+\-]?[$€£]?\s?\d[\d,]*(\.\d+)?\s?(%|x|X|K|M|B)?$/.test(s);
 }
 
 function thinBorders(color) {
@@ -94,7 +141,7 @@ function renderHeading(elem, theme) {
       bold: true,
       size: sizes[level - 1],
       color: clean(elem.color || theme.dark),
-      font: "Arial",
+      font: HEADING_FONT,
     })],
   });
 }
@@ -106,7 +153,7 @@ function renderSubtitle(elem, theme) {
       text: elem.text || "",
       size: 28, // 14pt
       color: clean(elem.color || theme.medGray),
-      font: "Arial",
+      font: BODY_FONT,
     })],
   });
 }
@@ -120,7 +167,7 @@ function renderParagraph(elem, theme) {
     spacing: { before: 40, after: 80 },
     children: runs.map(r => {
       if (typeof r === "string") {
-        return new TextRun({ text: r, font: "Arial", size: 22 });
+        return new TextRun({ text: r, font: BODY_FONT, size: 22 });
       }
       return new TextRun({
         text: r.text || "",
@@ -128,7 +175,7 @@ function renderParagraph(elem, theme) {
         italics: r.italic || false,
         color: r.color ? clean(r.color) : undefined,
         size: r.size ? r.size * 2 : 22, // pt → half-points
-        font: r.font || "Arial",
+        font: r.font || BODY_FONT,
       });
     }),
   });
@@ -142,7 +189,7 @@ function renderRichParagraph(elem, theme) {
     italics: r.italic || false,
     color:   r.color ? clean(r.color) : undefined,
     size:    r.size ? r.size * 2 : 22, // pt -> half-points
-    font:    r.font || "Arial",
+    font:    r.font || BODY_FONT,
   }));
 
   const paraProps = { spacing: { before: 0, after: 0 }, children: runs };
@@ -186,7 +233,7 @@ function renderKpiRow(elem, theme) {
 
   const valueRow = new TableRow({
     children: items.map((item, i) => {
-      const bg = clean(item.bg || theme.accent2);
+      const bg = clean(item.bg || theme.dark);
       const valueColor = clean(item.textColor || "FFFFFF");
       const isLast = i === items.length - 1;
       const rightB = isLast
@@ -211,7 +258,7 @@ function renderKpiRow(elem, theme) {
             bold: true,
             size: 32, // 16pt
             color: valueColor,
-            font: "Arial",
+            font: BODY_FONT,
           })],
         })],
       });
@@ -220,8 +267,8 @@ function renderKpiRow(elem, theme) {
 
   const labelRow = new TableRow({
     children: items.map((item, i) => {
-      const bg = clean(item.bg || theme.accent2);
-      const labelColor = clean(item.labelColor || theme.medGray || "5D6D7E");
+      const bg = clean(item.bg || theme.dark);
+      const labelColor = clean(item.labelColor || "C7CBD4");
       const isLast = i === items.length - 1;
       const rightB = isLast
         ? { style: BorderStyle.NONE, size: 0, color: "FFFFFF" }
@@ -243,7 +290,7 @@ function renderKpiRow(elem, theme) {
             text: item.label || "",
             size: 18, // 9pt
             color: labelColor,
-            font: "Arial",
+            font: BODY_FONT,
           })],
         })],
       });
@@ -269,10 +316,10 @@ function renderCallout(elem, theme) {
 
   const cellChildren = [];
   if (title) {
-    const titleRuns = [new TextRun({ text: title, bold: true, size: 22, font: "Arial", color: titleColor })];
+    const titleRuns = [new TextRun({ text: title, bold: true, size: 22, font: BODY_FONT, color: titleColor })];
     // If titleColor is set and body exists, put title + body on same paragraph
     if (titleColor && body) {
-      titleRuns.push(new TextRun({ text: " " + body, size: 20, font: "Arial" }));
+      titleRuns.push(new TextRun({ text: " " + body, size: 20, font: BODY_FONT }));
       cellChildren.push(new Paragraph({
         spacing: { before: 80, after: 80 },
         children: titleRuns,
@@ -287,7 +334,7 @@ function renderCallout(elem, theme) {
   if (body && !(titleColor && title)) {
     cellChildren.push(new Paragraph({
       spacing: { before: 0, after: 80 },
-      children: [new TextRun({ text: body, size: 20, font: "Arial" })],
+      children: [new TextRun({ text: body, size: 20, font: BODY_FONT })],
     }));
   }
   if (!cellChildren.length) {
@@ -343,7 +390,7 @@ function renderTable(elem, theme) {
         children: [new Paragraph({
           alignment: AlignmentType.CENTER,
           children: [new TextRun({
-            text: String(h), bold: true, size: fontSize, color: headerText, font: "Arial",
+            text: String(h), bold: true, size: fontSize, color: headerText, font: BODY_FONT,
           })],
         })],
       })),
@@ -363,7 +410,8 @@ function renderTable(elem, theme) {
           margins: CELL_MARGINS,
           borders: thinBorders(),
           children: [new Paragraph({
-            children: [new TextRun({ text: String(val), size: fontSize, font: "Arial" })],
+            alignment: looksNumeric(val) ? AlignmentType.RIGHT : undefined,
+            children: [new TextRun({ text: String(val), size: fontSize, font: BODY_FONT })],
           })],
         });
       }),
@@ -412,7 +460,7 @@ function renderRichTable(elem, theme) {
         children: [new Paragraph({
           alignment: AlignmentType.CENTER,
           children: [new TextRun({
-            text: String(h), bold: true, size: fontSize, color: headerText, font: "Arial",
+            text: String(h), bold: true, size: fontSize, color: headerText, font: BODY_FONT,
           })],
         })],
       })),
@@ -424,18 +472,24 @@ function renderRichTable(elem, theme) {
       children: row.slice(0, totalCols).map((val, ci) => {
         let cellContent, cellShading, cellAlign;
         if (typeof val === "object" && val !== null) {
-          cellContent = new TextRun({
+          const run = new TextRun({
             text: String(val.text || ""),
             bold: val.bold || false,
             italics: val.italic || false,
-            color: val.color ? clean(val.color) : undefined,
+            color: val.url ? "1155CC" : (val.color ? clean(val.color) : undefined),
+            underline: val.url ? { type: "single" } : undefined,
             size: val.size ? val.size * 2 : fontSize,
-            font: "Arial",
+            font: BODY_FONT,
           });
+          cellContent = val.url
+            ? new ExternalHyperlink({ link: val.url, children: [run] })
+            : run;
           if (val.bg) cellShading = { type: ShadingType.CLEAR, fill: clean(val.bg) };
           if (val.align === "center") cellAlign = AlignmentType.CENTER;
+          else if (val.align === "right" || (!val.align && looksNumeric(val.text))) cellAlign = AlignmentType.RIGHT;
         } else {
-          cellContent = new TextRun({ text: String(val), size: fontSize, font: "Arial" });
+          cellContent = new TextRun({ text: String(val), size: fontSize, font: BODY_FONT });
+          if (looksNumeric(val)) cellAlign = AlignmentType.RIGHT;
         }
         return new TableCell({
           width: { size: columnWidths[ci], type: WidthType.DXA },
@@ -465,7 +519,7 @@ function renderBullets(elem, _theme, ctx) {
   return items.map(item => new Paragraph({
     numbering: { reference: ref, level: 0 },
     spacing: { before: 20, after: 20 },
-    children: [new TextRun({ text: String(item), size: 22, font: "Arial" })],
+    children: [new TextRun({ text: String(item), size: 22, font: BODY_FONT })],
   }));
 }
 
@@ -475,7 +529,7 @@ function renderNumberedList(elem, _theme, ctx) {
   return items.map(item => new Paragraph({
     numbering: { reference: ref, level: 0 },
     spacing: { before: 20, after: 20 },
-    children: [new TextRun({ text: String(item), size: 22, font: "Arial" })],
+    children: [new TextRun({ text: String(item), size: 22, font: BODY_FONT })],
   }));
 }
 
@@ -490,9 +544,9 @@ function renderPersonaCard(elem, theme) {
   const cellChildren = [];
 
   // Name header
-  const nameRuns = [new TextRun({ text: name, bold: true, size: 28, color, font: "Arial" })];
+  const nameRuns = [new TextRun({ text: name, bold: true, size: 28, color, font: BODY_FONT })];
   if (allocation) {
-    nameRuns.push(new TextRun({ text: `  [${allocation}]`, bold: true, size: 20, color, font: "Arial" }));
+    nameRuns.push(new TextRun({ text: `  [${allocation}]`, bold: true, size: 20, color, font: BODY_FONT }));
   }
   cellChildren.push(new Paragraph({ spacing: { before: 120, after: 40 }, children: nameRuns }));
 
@@ -500,7 +554,7 @@ function renderPersonaCard(elem, theme) {
   if (subtitle) {
     cellChildren.push(new Paragraph({
       spacing: { before: 0, after: 80 },
-      children: [new TextRun({ text: subtitle, italics: true, size: 20, color: "444444", font: "Arial" })],
+      children: [new TextRun({ text: subtitle, italics: true, size: 20, color: "444444", font: BODY_FONT })],
     }));
   }
 
@@ -509,8 +563,8 @@ function renderPersonaCard(elem, theme) {
     cellChildren.push(new Paragraph({
       spacing: { before: 0, after: 40 },
       children: [
-        new TextRun({ text: `${key}: `, bold: true, size: 20, font: "Arial" }),
-        new TextRun({ text: String(val), size: 20, font: "Arial" }),
+        new TextRun({ text: `${key}: `, bold: true, size: 20, font: BODY_FONT }),
+        new TextRun({ text: String(val), size: 20, font: BODY_FONT }),
       ],
     }));
   }
@@ -550,11 +604,11 @@ function renderConceptHeader(elem, theme) {
   const titleRuns = [];
   if (number !== undefined && number !== "") {
     titleRuns.push(new TextRun({
-      text: `#${number}  `, bold: true, size: 32, color: clean(theme.dark), font: "Arial",
+      text: `#${number}  `, bold: true, size: 32, color: clean(theme.dark), font: BODY_FONT,
     }));
   }
   titleRuns.push(new TextRun({
-    text: title, bold: true, size: 28, color: clean(theme.dark), font: "Arial",
+    text: title, bold: true, size: 28, color: clean(theme.dark), font: BODY_FONT,
   }));
   result.push(new Paragraph({ spacing: { before: 200, after: 40 }, children: titleRuns }));
 
@@ -565,8 +619,8 @@ function renderConceptHeader(elem, theme) {
       const pair = Array.isArray(personas[i]) ? personas[i] : [personas[i]];
       const pName  = pair[0] || "";
       const pColor = clean(pair[1] || theme.accent);
-      if (i > 0) tagRuns.push(new TextRun({ text: "  ", size: 18, font: "Arial" }));
-      tagRuns.push(new TextRun({ text: ` ${pName} `, bold: true, size: 18, color: pColor, font: "Arial" }));
+      if (i > 0) tagRuns.push(new TextRun({ text: "  ", size: 18, font: BODY_FONT }));
+      tagRuns.push(new TextRun({ text: ` ${pName} `, bold: true, size: 18, color: pColor, font: BODY_FONT }));
     }
     result.push(new Paragraph({ spacing: { before: 0, after: 40 }, children: tagRuns }));
   }
@@ -575,7 +629,7 @@ function renderConceptHeader(elem, theme) {
   if (meta) {
     result.push(new Paragraph({
       spacing: { before: 0, after: 80 },
-      children: [new TextRun({ text: meta, italics: true, size: 20, color: clean(theme.medGray), font: "Arial" })],
+      children: [new TextRun({ text: meta, italics: true, size: 20, color: clean(theme.medGray), font: BODY_FONT })],
     }));
   }
 
@@ -600,7 +654,7 @@ function renderTag(elem, theme) {
           borders: noBorders(),
           children: [new Paragraph({
             alignment: AlignmentType.CENTER,
-            children: [new TextRun({ text, bold: true, size: 18, color, font: "Arial" })],
+            children: [new TextRun({ text, bold: true, size: 18, color, font: BODY_FONT })],
           })],
         })],
       })],
@@ -617,11 +671,11 @@ function renderStatusLine(elem, theme) {
   const detailColor = clean(elem.detailColor || "5D6D7E");
 
   const runs = [
-    new TextRun({ text: emoji + " ", size: 22, font: "Arial" }),
-    new TextRun({ text: title, bold: true, size: 22, color: titleColor, font: "Arial" }),
+    new TextRun({ text: emoji + " ", size: 22, font: BODY_FONT }),
+    new TextRun({ text: title, bold: true, size: 22, color: titleColor, font: BODY_FONT }),
   ];
   if (detail) {
-    runs.push(new TextRun({ text: " \u2014 " + detail, size: 22, color: detailColor, font: "Arial" }));
+    runs.push(new TextRun({ text: " \u2014 " + detail, size: 22, color: detailColor, font: BODY_FONT }));
   }
 
   return new Paragraph({
@@ -648,24 +702,24 @@ function renderCreatorCard(elem, theme) {
   const leftChildren = [];
   leftChildren.push(new Paragraph({
     children: [
-      new TextRun({ text: emoji, size: 28, font: "Arial" }),
-      new TextRun({ text: " " + name, bold: true, size: 28, color: clean(theme.dark), font: "Arial" }),
+      new TextRun({ text: emoji, size: 28, font: BODY_FONT }),
+      new TextRun({ text: " " + name, bold: true, size: 28, color: clean(theme.dark), font: BODY_FONT }),
     ],
   }));
   if (summary) {
     leftChildren.push(new Paragraph({
-      children: [new TextRun({ text: summary, size: 20, font: "Arial" })],
+      children: [new TextRun({ text: summary, size: 20, font: BODY_FONT })],
     }));
   }
   if (tagline) {
     leftChildren.push(new Paragraph({
-      children: [new TextRun({ text: tagline, italics: true, size: 18, color: "666666", font: "Arial" })],
+      children: [new TextRun({ text: tagline, italics: true, size: 18, color: "666666", font: BODY_FONT })],
     }));
   }
   if (action) {
     leftChildren.push(new Paragraph({
       spacing: { before: 60 },
-      children: [new TextRun({ text: "\u27A1 " + action, bold: true, size: 18, color: clean(borderColor), font: "Arial" })],
+      children: [new TextRun({ text: "\u27A1 " + action, bold: true, size: 18, color: clean(borderColor), font: BODY_FONT })],
     }));
   }
 
@@ -684,18 +738,18 @@ function renderCreatorCard(elem, theme) {
       : clean(theme.red || "C0392B");
     const line1Runs = [];
     if (roas) {
-      line1Runs.push(new TextRun({ text: roas + " ROAS", bold: true, size: 22, font: "Arial", color: roasColor }));
+      line1Runs.push(new TextRun({ text: roas + " ROAS", bold: true, size: 22, font: BODY_FONT, color: roasColor }));
     }
     if (cpa) {
-      line1Runs.push(new TextRun({ text: "  |  " + cpa + " CPA", size: 20, font: "Arial", color: statsColor }));
+      line1Runs.push(new TextRun({ text: "  |  " + cpa + " CPA", size: 20, font: BODY_FONT, color: statsColor }));
     }
     rightChildren.push(new Paragraph({ spacing: { after: 20 }, children: line1Runs }));
   }
   if (adCount || spend) {
     const line2Runs = [];
-    if (adCount) line2Runs.push(new TextRun({ text: adCount + " ads", size: 18, font: "Arial", color: statsColor }));
-    if (adCount && spend) line2Runs.push(new TextRun({ text: "  |  ", size: 18, font: "Arial", color: statsColor }));
-    if (spend) line2Runs.push(new TextRun({ text: spend + " spend", size: 18, font: "Arial", color: statsColor }));
+    if (adCount) line2Runs.push(new TextRun({ text: adCount + " ads", size: 18, font: BODY_FONT, color: statsColor }));
+    if (adCount && spend) line2Runs.push(new TextRun({ text: "  |  ", size: 18, font: BODY_FONT, color: statsColor }));
+    if (spend) line2Runs.push(new TextRun({ text: spend + " spend", size: 18, font: BODY_FONT, color: statsColor }));
     rightChildren.push(new Paragraph({ children: line2Runs }));
   }
   // Fallback to legacy stats string if no structured fields
@@ -704,7 +758,7 @@ function renderCreatorCard(elem, theme) {
     for (const line of statLines) {
       rightChildren.push(new Paragraph({
         alignment: AlignmentType.CENTER,
-        children: [new TextRun({ text: line, size: 18, font: "Arial", color: statsColor })],
+        children: [new TextRun({ text: line, size: 18, font: BODY_FONT, color: statsColor })],
       }));
     }
   }
@@ -767,7 +821,7 @@ function renderImage(elem) {
   const imgPath = elem.path || "";
   if (!imgPath) {
     return new Paragraph({
-      children: [new TextRun({ text: "[Image: no path provided]", italics: true, color: "CC0000", font: "Arial" })],
+      children: [new TextRun({ text: "[Image: no path provided]", italics: true, color: "CC0000", font: BODY_FONT })],
     });
   }
 
@@ -781,13 +835,13 @@ function renderImage(elem) {
   if (!isAllowed) {
     process.stderr.write(`WARNING: Image path outside allowed directories (media/, /tmp/): ${imgPath}\n`);
     return new Paragraph({
-      children: [new TextRun({ text: "[Image blocked: path outside media/tmp]", italics: true, color: "CC0000", font: "Arial" })],
+      children: [new TextRun({ text: "[Image blocked: path outside media/tmp]", italics: true, color: "CC0000", font: BODY_FONT })],
     });
   }
 
   if (!fs.existsSync(resolved)) {
     return new Paragraph({
-      children: [new TextRun({ text: `[Image not found: ${imgPath}]`, italics: true, color: "CC0000", font: "Arial" })],
+      children: [new TextRun({ text: `[Image not found: ${imgPath}]`, italics: true, color: "CC0000", font: BODY_FONT })],
     });
   }
 
@@ -816,7 +870,7 @@ function renderHyperlink(elem) {
   const url = elem.url || "";
   if (!url) {
     return new Paragraph({
-      children: [new TextRun({ text: "[Link: no URL]", italics: true, color: "CC0000", font: "Arial" })],
+      children: [new TextRun({ text: "[Link: no URL]", italics: true, color: "CC0000", font: BODY_FONT })],
     });
   }
   return new Paragraph({
@@ -829,7 +883,7 @@ function renderHyperlink(elem) {
         color: "1155CC",
         underline: { type: "single" },
         size: 22,
-        font: "Arial",
+        font: BODY_FONT,
       })],
     })],
   });
@@ -841,7 +895,7 @@ function renderLinkRow(elem) {
   const children = [];
   for (let i = 0; i < links.length; i++) {
     if (i > 0) {
-      children.push(new TextRun({ text: "  |  ", size: 22, color: "999999", font: "Arial" }));
+      children.push(new TextRun({ text: "  |  ", size: 22, color: "999999", font: BODY_FONT }));
     }
     const lnk = links[i];
     if (lnk.url) {
@@ -853,11 +907,11 @@ function renderLinkRow(elem) {
           color: "1155CC",
           underline: { type: "single" },
           size: 22,
-          font: "Arial",
+          font: BODY_FONT,
         })],
       }));
     } else {
-      children.push(new TextRun({ text: lnk.text || "", size: 22, font: "Arial" }));
+      children.push(new TextRun({ text: lnk.text || "", size: 22, font: BODY_FONT }));
     }
   }
   return new Paragraph({
@@ -988,14 +1042,23 @@ function validateAndNormalizeSpec(spec) {
 
 // ── Build Document ──────────────────────────────────────────────────
 function buildDocument(spec) {
-  const theme = Object.assign(
-    { dark: "1A1A2E", accent: "E94560", accent2: "0F3460", lightBg: "F5F5F5", medGray: "666666" },
-    spec.theme || {}
-  );
-  // Strip any # from theme colors
-  for (const k of Object.keys(theme)) {
-    if (typeof theme[k] === "string") theme[k] = theme[k].replace("#", "");
+  // Theme: accept a named string ("midnight"), {name, ...overrides} or a flat color map.
+  const defaults = { dark: "0F172A", accent: "6366F1", accent2: "22D3EE", lightBg: "F3F4F8", medGray: "6B7280" };
+  let named = null;
+  let overrides = {};
+  if (typeof spec.theme === "string") {
+    named = loadSharedDocTheme(spec.theme) || {};
+  } else if (spec.theme) {
+    if (spec.theme.name) named = loadSharedDocTheme(spec.theme.name) || {};
+    overrides = spec.theme;
   }
+  const theme = Object.assign({}, defaults, named || {}, overrides);
+  // Strip any # from theme colors (font keys pass through untouched)
+  for (const k of Object.keys(theme)) {
+    if (typeof theme[k] === "string" && !/font/i.test(k)) theme[k] = theme[k].replace("#", "");
+  }
+  BODY_FONT = docSafeFont(theme.bodyFont, "Inter");
+  HEADING_FONT = docSafeFont(theme.headingFont, "Montserrat");
 
   // Pre-scan for list counts to build numbering config
   const { bullets: bulletCount, numbered: numberedCount } = scanLists(spec);
@@ -1059,13 +1122,13 @@ function buildDocument(spec) {
   if (spec.header) {
     headerChildren.push(new Paragraph({
       alignment: AlignmentType.RIGHT,
-      children: [new TextRun({ text: spec.header, size: 16, color: clean(theme.medGray), font: "Arial" })],
+      children: [new TextRun({ text: spec.header, size: 16, color: clean(theme.medGray), font: BODY_FONT })],
     }));
   }
   if (spec.footer) {
     footerChildren.push(new Paragraph({
       alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: spec.footer, size: 16, color: clean(theme.medGray), font: "Arial" })],
+      children: [new TextRun({ text: spec.footer, size: 16, color: clean(theme.medGray), font: BODY_FONT })],
     }));
   }
 
@@ -1074,38 +1137,38 @@ function buildDocument(spec) {
     styles: {
       default: {
         document: {
-          run: { font: "Arial", size: 22, color: "2A2A2A" }, // 11pt
+          run: { font: BODY_FONT, size: 22, color: "2A2A2A" }, // 11pt
         },
       },
       paragraphStyles: [
         {
           id: "Heading1", name: "heading 1", basedOn: "Normal", next: "Normal", quickFormat: true,
-          run: { font: "Arial", size: 48, bold: true, color: "000000" },
+          run: { font: HEADING_FONT, size: 48, bold: true, color: clean(theme.dark) },
           paragraph: { spacing: { before: 240, after: 80 } },
         },
         {
           id: "Heading2", name: "heading 2", basedOn: "Normal", next: "Normal", quickFormat: true,
-          run: { font: "Arial", size: 36, bold: true, color: "000000" },
+          run: { font: HEADING_FONT, size: 36, bold: true, color: clean(theme.dark) },
           paragraph: { spacing: { before: 200, after: 80 } },
         },
         {
           id: "Heading3", name: "heading 3", basedOn: "Normal", next: "Normal", quickFormat: true,
-          run: { font: "Arial", size: 28, bold: true, color: "000000" },
+          run: { font: HEADING_FONT, size: 28, bold: true, color: clean(theme.dark) },
           paragraph: { spacing: { before: 160, after: 60 } },
         },
         {
           id: "Heading4", name: "heading 4", basedOn: "Normal", next: "Normal", quickFormat: true,
-          run: { font: "Arial", size: 24, bold: true, color: "000000" },
+          run: { font: HEADING_FONT, size: 24, bold: true, color: clean(theme.dark) },
           paragraph: { spacing: { before: 120, after: 40 } },
         },
         {
           id: "Heading5", name: "heading 5", basedOn: "Normal", next: "Normal", quickFormat: true,
-          run: { font: "Arial", size: 22, bold: true, color: "000000" },
+          run: { font: HEADING_FONT, size: 22, bold: true, color: clean(theme.medGray) },
           paragraph: { spacing: { before: 100, after: 40 } },
         },
         {
           id: "Heading6", name: "heading 6", basedOn: "Normal", next: "Normal", quickFormat: true,
-          run: { font: "Arial", size: 20, bold: true, color: "000000" },
+          run: { font: HEADING_FONT, size: 20, bold: true, color: clean(theme.medGray) },
           paragraph: { spacing: { before: 80, after: 40 } },
         },
       ],

@@ -4,6 +4,15 @@ Portable Hermes-style Google Workspace automation for Docs, Sheets, Slides, Driv
 
 This repo packages a generic `google-workspace` skill plus the `gog` CLI wrapper used by Hermes-style agents to create polished Google files from JSON specs and HTML slide sources.
 
+## v2 (2026-07) — native-first, formula-first, themed
+
+- **`sheets build-native`** compiles a block spec (titleBar / kpiRow / table / chart / pivot / slicer) into NATIVE Sheets API objects: real tables with typed columns (dropdown chips, checkboxes, ratings), native editable charts (combo/donut/scorecard/...), conditional-format presets, filter views with criteria, spreadsheet themes. Fully editable output, `--dry-run` prints the exact API requests.
+- **Formula-first**: computed columns (`{col:Header}{row}` tokens), INDEX-anchored SUBTOTAL totals that survive appends, live KPI formulas with colored delta number formats, sparkline columns.
+- **Edit hygiene built in**: `sheets append-rows` inherits formats, extends tables/banding/conditional rules, re-fills formula columns; `sheets apply` adds blocks to existing files; `sheets restyle` design-passes any raw tab. Tab schemas persist as developer metadata so edits work without the original spec.
+- **Shared themes** (`themes/*.json`) across Sheets, Slides, and Docs — Google-safe fonts only (Calibri/Aptos auto-replaced), consistent palettes, chart series colors.
+- **Slides**: fixed 13.3" canvas geometry, native Google Slides conversion on upload, new `chart`/`agenda`/`quote` layouts, speaker notes, rebuilt table/KPI/card/priority components.
+- **Offline QA**: `scripts/validate_requests.py` validates payloads against Google's discovery schemas; `docs/qa/` holds the multi-round adversarial audit reports (visual + code + payload) this release was hardened against.
+
 ## Install
 
 Clone this repo on the new machine:

@@ -1,0 +1,32 @@
+{
+  "name": "boardroom",
+  "fonts": {
+    "heading": "Playfair Display",
+    "body": "Source Sans Pro"
+  },
+  "palette": {
+    "primary": "#1C1917",
+    "accent": "#B45309",
+    "accent2": "#A16207",
+    "bg": "#FFFFFF",
+    "surface": "#FAFAF9",
+    "surface2": "#F5F5F4",
+    "text": "#1C1917",
+    "muted": "#78716C",
+    "border": "#D6D3D1",
+    "good": "#166534",
+    "goodBg": "#DCFCE7",
+    "bad": "#991B1B",
+    "badBg": "#FEE2E2",
+    "warn": "#92400E",
+    "warnBg": "#FEF3C7",
+    "chartSeries": [
+      "#B45309",
+      "#1C1917",
+      "#A16207",
+      "#57534E",
+      "#166534",
+      "#991B1B"
+    ]
+  }
+}

@@ -13,8 +13,14 @@ set -euo pipefail
 SCRIPT_PATH="$0"
 SKILL_DIR="${SCRIPT_PATH%/scripts/*}"
 SCRIPT_DIR="${SKILL_DIR}/scripts"
-SKILL_ROOT="${SKILL_DIR%/*}"
-PROFILE_ROOT="${SKILL_ROOT%/*}"
+case "$SKILL_DIR" in
+    */skills/*)
+        PROFILE_ROOT="${SKILL_DIR%%/skills/*}"
+        ;;
+    *)
+        PROFILE_ROOT="${HERMES_STATE_DIR:-${HERMES_PROFILE_ROOT:-$HOME/.hermes}}"
+        ;;
+esac
 CREDS_FILE="$PROFILE_ROOT/credentials/google-workspace-oauth.json"
 
 if [ ! -f "$CREDS_FILE" ]; then

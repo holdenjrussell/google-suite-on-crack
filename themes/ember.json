@@ -1,0 +1,32 @@
+{
+  "name": "ember",
+  "fonts": {
+    "heading": "Montserrat",
+    "body": "Roboto"
+  },
+  "palette": {
+    "primary": "#7C2D12",
+    "accent": "#EA580C",
+    "accent2": "#F97316",
+    "bg": "#FFFFFF",
+    "surface": "#FFF7ED",
+    "surface2": "#FFEDD5",
+    "text": "#1C1917",
+    "muted": "#78716C",
+    "border": "#FED7AA",
+    "good": "#15803D",
+    "goodBg": "#DCFCE7",
+    "bad": "#B91C1C",
+    "badBg": "#FEE2E2",
+    "warn": "#B45309",
+    "warnBg": "#FEF3C7",
+    "chartSeries": [
+      "#EA580C",
+      "#7C2D12",
+      "#F59E0B",
+      "#0D9488",
+      "#4F46E5",
+      "#DC2626"
+    ]
+  }
+}

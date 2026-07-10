@@ -8,18 +8,17 @@
 #     "google-auth-httplib2>=0.2.0",
 #     "matplotlib>=3.8.0",
 #     "openpyxl>=3.1.0",
+#     "pandas>=2.2.0",
 #     "anthropic>=0.25.0",
 #     "google-generativeai>=0.5.0",
 #     "Pillow>=10.0.0",
-#     "playwright>=1.45.0",
 #     "python-docx>=1.1.0",
-#     "markitdown[pptx]>=0.1.2",
 # ]
 # ///
 """Google Workspace API helper -- Slides, Docs, Sheets, Drive.
 
 Subcommand-based CLI for creating polished, presentation-ready content
-via Google Workspace APIs with workspace-local OAuth credentials.
+via Google Workspace APIs with per-profile OAuth credentials.
 """
 
 import argparse
@@ -32,6 +31,7 @@ import signal
 import sys
 import tempfile
 import uuid
+from datetime import date, datetime
 
 # --- SIGPIPE + PipeSafe (standard Hermes boilerplate) ---
 try:
@@ -58,17 +58,21 @@ class _PipeSafe:
 sys.stdout = _PipeSafe(sys.stdout)
 sys.stderr = _PipeSafe(sys.stderr)
 
-# --- Path derivation (single-workspace) ---
-_env_root = os.environ.get("HERMES_PROFILE_ROOT")
+# --- Path derivation (profile-agnostic) ---
+_env_root = os.environ.get("HERMES_STATE_DIR") or os.environ.get("HERMES_PROFILE_ROOT")
 SKILL_DIR = pathlib.Path(_env_root) / "skills" / "google-workspace" if _env_root else pathlib.Path(__file__).parent.parent
 SCRIPTS_DIR = SKILL_DIR / "scripts"
 
 
 def _workspace_root():
-    """Derive workspace root: <root>/skills/<name>/scripts/<this> -> climb 4 dirs."""
-    env_root = os.environ.get("HERMES_PROFILE_ROOT")
+    """Derive profile root from either Hermes or legacy flat skill layouts."""
+    env_root = os.environ.get("HERMES_STATE_DIR") or os.environ.get("HERMES_PROFILE_ROOT")
     if env_root:
         return pathlib.Path(env_root)
+    script_dir = pathlib.Path(__file__).parent
+    parts = script_dir.parts
+    if "skills" in parts:
+        return pathlib.Path(*parts[: parts.index("skills")])
     return pathlib.Path(__file__).parent.parent.parent.parent
 
 
@@ -222,6 +226,7 @@ def _auto_share_org(file_id):
             fileId=file_id,
             body={"type": "domain", "domain": domain, "role": "reader"},
             fields="id",
+            supportsAllDrives=True,
         ).execute()
     except Exception:
         pass  # Silent fail for personal accounts or permission errors
@@ -307,22 +312,22 @@ def _load_brand_colors():
 THEME_PROFESSIONAL = {
     "name": "professional",
     "colors": {
-        "primary": "#1f2937",
-        "secondary": "#374151",
-        "accent": "#2563eb",
-        "highlight": "#10b981",
+        "primary": "#1a1a2e",
+        "secondary": "#16213e",
+        "accent": "#0f3460",
+        "highlight": "#e94560",
         "background": "#ffffff",
-        "surface": "#f8fafc",
-        "textPrimary": "#111827",
-        "textSecondary": "#4b5563",
-        "border": "#d1d5db",
-        "success": "#16a34a",
-        "warning": "#f59e0b",
-        "error": "#dc2626",
+        "surface": "#f8f9fa",
+        "textPrimary": "#202124",
+        "textSecondary": "#5f6368",
+        "border": "#dadce0",
+        "success": "#34a853",
+        "warning": "#fbbc04",
+        "error": "#ea4335",
     },
     "fonts": {
-        "heading": "Aptos Display",
-        "body": "Aptos",
+        "heading": "Montserrat",
+        "body": "Open Sans",
         "mono": "Roboto Mono",
     },
     "typography": {
@@ -334,6 +339,123 @@ THEME_PROFESSIONAL = {
         "bodyLarge": {"size": 18, "weight": 400, "lineSpacing": 145},
         "caption": {"size": 12, "weight": 400, "lineSpacing": 140},
         "label": {"size": 11, "weight": 600, "lineSpacing": 130},
+    },
+    "spacing": {
+        "slideMargin": 40,
+        "contentWidth": 640,
+        "elementGap": 16,
+        "sectionGap": 32,
+    },
+}
+
+THEME_CGK = {
+    "name": "cgk",
+    "colors": {
+        "primary": "#000000",
+        "secondary": "#2a2a2a",
+        "accent": "#B4AA8A",
+        "highlight": "#3B3B3B",
+        "background": "#FCFCFC",
+        "surface": "#FFFFFF",
+        "textPrimary": "#2A2A2A",
+        "textSecondary": "#3B3B3B",
+        "border": "#E0E0E0",
+        "success": "#34a853",
+        "warning": "#fbbc04",
+        "error": "#ea4335",
+    },
+    "fonts": {
+        "heading": "Arial",
+        "body": "Arial",
+        "mono": "Roboto Mono",
+    },
+    "typography": {
+        "title": {"size": 36, "weight": 700, "lineSpacing": 110},
+        "heading1": {"size": 28, "weight": 700, "lineSpacing": 115},
+        "heading2": {"size": 22, "weight": 700, "lineSpacing": 120},
+        "heading3": {"size": 18, "weight": 700, "lineSpacing": 125},
+        "body": {"size": 16, "weight": 400, "lineSpacing": 150},
+        "bodyLarge": {"size": 18, "weight": 400, "lineSpacing": 140},
+        "caption": {"size": 13, "weight": 400, "lineSpacing": 140},
+        "label": {"size": 11, "weight": 700, "lineSpacing": 130},
+    },
+    "spacing": {
+        "slideMargin": 40,
+        "contentWidth": 640,
+        "elementGap": 16,
+        "sectionGap": 32,
+    },
+}
+
+THEME_RAWDOG = {
+    "name": "rawdog",
+    "colors": {
+        "primary": "#374d42",
+        "secondary": "#2d3f35",
+        "accent": "#6a947c",
+        "highlight": "#C63B32",
+        "background": "#FFFFFF",
+        "surface": "#f0f4f2",
+        "textPrimary": "#000000",
+        "textSecondary": "#7a7a7a",
+        "border": "#dce7e1",
+        "success": "#79B26B",
+        "warning": "#fbbc04",
+        "error": "#d32f2f",
+    },
+    "fonts": {
+        "heading": "Helvetica Neue",
+        "body": "Helvetica Neue",
+        "mono": "Roboto Mono",
+    },
+    "typography": {
+        "title": {"size": 40, "weight": 700, "lineSpacing": 110},
+        "heading1": {"size": 32, "weight": 700, "lineSpacing": 115},
+        "heading2": {"size": 24, "weight": 600, "lineSpacing": 120},
+        "heading3": {"size": 20, "weight": 600, "lineSpacing": 125},
+        "body": {"size": 16, "weight": 400, "lineSpacing": 150},
+        "bodyLarge": {"size": 18, "weight": 400, "lineSpacing": 145},
+        "caption": {"size": 12, "weight": 400, "lineSpacing": 140},
+        "label": {"size": 11, "weight": 600, "lineSpacing": 130},
+    },
+    "spacing": {
+        "slideMargin": 40,
+        "contentWidth": 640,
+        "elementGap": 16,
+        "sectionGap": 32,
+    },
+}
+
+THEME_VITAHUSTLE = {
+    "name": "vitahustle",
+    "colors": {
+        "primary": "#0A0A0A",
+        "secondary": "#1A1A1A",
+        "accent": "#C8E812",
+        "highlight": "#7B2FBE",
+        "background": "#FFFFFF",
+        "surface": "#F5F5F5",
+        "textPrimary": "#1A1A1A",
+        "textSecondary": "#666666",
+        "border": "#E0E0E0",
+        "success": "#7AAA3C",
+        "warning": "#FFD700",
+        "error": "#ea4335",
+    },
+    "fonts": {
+        "heading": "Arial",
+        "body": "Arial",
+        "mono": "Roboto Mono",
+    },
+    "typography": {
+        "title": {"size": 42, "weight": 700, "lineSpacing": 105},
+        "heading1": {"size": 34, "weight": 700, "lineSpacing": 110},
+        "heading2": {"size": 26, "weight": 700, "lineSpacing": 115},
+        "heading3": {"size": 20, "weight": 700, "lineSpacing": 120},
+        "body": {"size": 16, "weight": 400, "lineSpacing": 150},
+        "bodyLarge": {"size": 18, "weight": 400, "lineSpacing": 140},
+        "caption": {"size": 12, "weight": 400, "lineSpacing": 140},
+        "label": {"size": 11, "weight": 700, "lineSpacing": 130},
     },
     "spacing": {
         "slideMargin": 40,
@@ -371,14 +493,14 @@ THEME_DARK = {
 _theme_cache = None
 
 def _load_brand_theme():
-    """Load a generic or user-provided theme.
+    """Load brand theme from workspace/brand/ files, with smart fallbacks.
 
     Detection order:
-    1. GOG_THEME_FILE env var pointing at a JSON theme.
-    2. themes/<brand-name>.json when BRAND_NAME is set.
-    3. themes/default.json bundled with the skill.
-    4. workspace/brand/colors.md color overrides.
-    5. Fallback to THEME_PROFESSIONAL.
+    1. BRAND_NAME env var -> known theme map
+    2. Brand files (IDENTITY.md, email-design-system.md, colors.md) -> keyword detection
+    3. Profile state dir name -> known profile map
+    4. themes/ directory -> custom JSON themes
+    5. Fallback -> THEME_PROFESSIONAL
     """
     global _theme_cache
     if _theme_cache is not None:
@@ -386,40 +508,71 @@ def _load_brand_theme():
 
     ws = _workspace_root()
 
-    def merge_theme(custom):
-        merged = {**THEME_PROFESSIONAL, **custom}
-        merged["colors"] = {**THEME_PROFESSIONAL["colors"], **custom.get("colors", {})}
-        merged["fonts"] = {**THEME_PROFESSIONAL["fonts"], **custom.get("fonts", {})}
-        merged["typography"] = {**THEME_PROFESSIONAL["typography"], **custom.get("typography", {})}
-        merged["spacing"] = {**THEME_PROFESSIONAL["spacing"], **custom.get("spacing", {})}
-        return merged
-
-    theme_candidates = []
-    env_theme = os.environ.get("GOG_THEME_FILE", "").strip()
-    if env_theme:
-        theme_candidates.append(pathlib.Path(env_theme))
-
-    brand_name = os.environ.get("BRAND_NAME", "").strip().lower()
-    brand_slug = re.sub(r"[^a-z0-9]+", "-", brand_name).strip("-")
-    themes_dir = SKILL_DIR / "themes"
-    if brand_slug:
-        theme_candidates.append(themes_dir / f"{brand_slug}.json")
-    theme_candidates.append(themes_dir / "default.json")
-
-    for theme_file in theme_candidates:
-        if not theme_file.exists():
-            continue
-        try:
-            _theme_cache = merge_theme(json.loads(theme_file.read_text()))
-            return _theme_cache
-        except (json.JSONDecodeError, OSError):
-            pass
-
-    brand_colors = _load_brand_colors()
-    if brand_colors:
-        _theme_cache = merge_theme({"colors": brand_colors})
+    # 1. Check BRAND_NAME env var
+    brand_name = os.environ.get("BRAND_NAME", "").lower()
+    brand_map = {
+        "cgk": THEME_CGK, "cgk linens": THEME_CGK,
+        "rawdog": THEME_RAWDOG, "justrawdogit": THEME_RAWDOG,
+        "vitahustle": THEME_VITAHUSTLE,
+    }
+    if brand_name in brand_map:
+        _theme_cache = brand_map[brand_name]
         return _theme_cache
 
+    # 2. Detect from brand files content
+    brand_keywords = {
+        "cgk": THEME_CGK, "cgk linens": THEME_CGK,
+        "rawdog": THEME_RAWDOG, "justrawdogit": THEME_RAWDOG, "beef tallow": THEME_RAWDOG,
+        "vitahustle": THEME_VITAHUSTLE, "vita hustle": THEME_VITAHUSTLE,
+    }
+    for fname in ("IDENTITY.md", "email-design-system.md", "colors.md", "brand-guide.md"):
+        brand_file = ws / "workspace" / "brand" / fname
+        if not brand_file.exists():
+            brand_file = ws / "workspace" / fname
+        if brand_file.exists():
+            try:
+                text = brand_file.read_text(errors="ignore").lower()
+                for keyword, theme in brand_keywords.items():
+                    if keyword in text:
+                        _theme_cache = theme
+                        return _theme_cache
+            except OSError:
+                pass
+
+    # 3. Detect from profile directory name
+    ws_name = str(ws).lower()
+    if "rawdog" in ws_name:
+        _theme_cache = THEME_RAWDOG
+        return _theme_cache
+    elif "vitahustle" in ws_name:
+        _theme_cache = THEME_VITAHUSTLE
+        return _theme_cache
+    elif ws_name.endswith(".hermes") or ws_name.endswith(".hermes"):
+        _theme_cache = THEME_CGK
+        return _theme_cache
+
+    # 4. Try themes/ directory for custom JSON themes
+    themes_dir = SKILL_DIR / "themes"
+    if themes_dir.is_dir():
+        brand_slug = brand_name.replace(" ", "-")
+        for candidate in [brand_slug, "default"]:
+            if not candidate:
+                continue
+            theme_file = themes_dir / f"{candidate}.json"
+            if theme_file.exists():
+                try:
+                    custom = json.loads(theme_file.read_text())
+                    merged = {**THEME_PROFESSIONAL, **custom}
+                    merged["colors"] = {**THEME_PROFESSIONAL["colors"], **custom.get("colors", {})}
+                    merged["fonts"] = {**THEME_PROFESSIONAL["fonts"], **custom.get("fonts", {})}
+                    merged["typography"] = {**THEME_PROFESSIONAL["typography"], **custom.get("typography", {})}
+                    merged["spacing"] = {**THEME_PROFESSIONAL["spacing"], **custom.get("spacing", {})}
+                    _theme_cache = merged
+                    return _theme_cache
+                except (json.JSONDecodeError, OSError):
+                    pass
+
+    # 5. Fallback
     _theme_cache = THEME_PROFESSIONAL
     return _theme_cache
 
@@ -534,8 +687,6 @@ def _vision_qa_slides(image_paths, spec_warnings=None):
 
     if not image_paths:
         return {"skipped": True, "reason": "no slide images provided"}
-    if os.environ.get("GOG_SKIP_VISION_QA", "").strip().lower() in ("1", "true", "yes"):
-        return {"skipped": True, "reason": "Vision QA skipped by GOG_SKIP_VISION_QA"}
 
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY")
@@ -787,12 +938,18 @@ def cmd_slides_build_rich(args):
             except Exception as e:
                 print(f"QA skipped (non-fatal): {e}", file=sys.stderr)
 
-        uploaded = _upload_pptx_as_google_slides(str(output_path), title, folder_id=getattr(args, "folder", None))
+        convert = not getattr(args, "keep_pptx", False)
+        uploaded = _upload_pptx_to_drive(str(output_path), title,
+                                         folder_id=getattr(args, "folder", None),
+                                         convert=convert)
         file_id = uploaded["id"]
         _auto_share_org(file_id)
-        url = uploaded.get("webViewLink", f"https://docs.google.com/presentation/d/{file_id}/edit")
+        url = uploaded.get("webViewLink", f"https://drive.google.com/file/d/{file_id}/view")
 
-        result = {"fileId": file_id, "url": url, "title": title}
+        result = {"fileId": file_id, "url": url, "title": title,
+                  "native": convert}
+        if convert:
+            result["presentationId"] = file_id
 
         if spec_warnings:
             result["specWarnings"] = spec_warnings
@@ -812,80 +969,6 @@ def cmd_slides_build_rich(args):
                 fields="id",
             ).execute()
             result["sharedWith"] = args.share
-
-        print(json.dumps(result, indent=2))
-
-
-def cmd_slides_build_html(args):
-    """Render standalone HTML slides to full-slide images, package, QA, and upload."""
-    title = args.title or pathlib.Path(args.html_dir).name or "HTML Rendered Deck"
-
-    def share_user(file_id, email, role):
-        drive = _drive_service()
-        drive.permissions().create(
-            fileId=file_id,
-            body={"type": "user", "role": role, "emailAddress": email},
-            sendNotificationEmail=True,
-            fields="id",
-        ).execute()
-
-    if getattr(args, "output", None):
-        output_path = pathlib.Path(args.output)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        render_dir = pathlib.Path(args.render_dir) if args.render_dir else output_path.parent / f"{output_path.stem}-renders"
-        render_result = _render_html_slides_to_images(
-            args.html_dir,
-            render_dir,
-            width=args.width,
-            height=args.height,
-            scale=args.scale,
-            pattern=args.pattern,
-        )
-        _build_html_image_presentation(render_dir, output_path, title)
-        result = {"localPath": str(output_path), "title": title, "render": render_result}
-        print(json.dumps(result, indent=2))
-        return
-
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        safe_title = re.sub(r'[\\/*?:"<>|]', "_", title)
-        tmp_path = pathlib.Path(tmp_dir)
-        render_dir = pathlib.Path(args.render_dir) if args.render_dir else tmp_path / "renders"
-        output_path = tmp_path / f"{safe_title}.pptx"
-        render_result = _render_html_slides_to_images(
-            args.html_dir,
-            render_dir,
-            width=args.width,
-            height=args.height,
-            scale=args.scale,
-            pattern=args.pattern,
-        )
-        _build_html_image_presentation(render_dir, output_path, title)
-
-        qa_result = None
-        if not getattr(args, "skip_qa", False):
-            try:
-                qa_result = _run_slides_qa_inline(output_path)
-                expected = render_result["count"]
-                actual = qa_result.get("visualQA", {}).get("count")
-                if actual is not None and actual != expected:
-                    raise RuntimeError(f"QA slide count mismatch: rendered {expected}, exported {actual}")
-            except Exception as e:
-                print(f"QA failed: {e}", file=sys.stderr)
-                raise
-
-        uploaded = _upload_pptx_as_google_slides(str(output_path), title, folder_id=getattr(args, "folder", None))
-        file_id = uploaded["id"]
-        _auto_share_org(file_id)
-        url = uploaded.get("webViewLink", f"https://docs.google.com/presentation/d/{file_id}/edit")
-
-        result = {"fileId": file_id, "url": url, "title": title, "render": render_result}
-        if qa_result is not None:
-            result["qa"] = qa_result
-        if getattr(args, "link_share", False):
-            result["linkShare"] = _link_share_file(file_id)
-        if getattr(args, "share", None):
-            share_user(file_id, args.share, args.share_role)
-            result["sharedWith"] = {"email": args.share, "role": args.share_role}
 
         print(json.dumps(result, indent=2))
 
@@ -1472,6 +1555,56 @@ def cmd_docs_export(args):
     print(json.dumps({"exported": out_path, "format": args.format, "bytes": len(content)}))
 
 
+def cmd_docs_add_tab(args):
+    """Add a Google Docs tab and optionally seed it with text."""
+    svc = _docs_service()
+    requests = [{
+        "addDocumentTab": {
+            "tabProperties": {
+                "title": args.title,
+            }
+        }
+    }]
+    resp = svc.documents().batchUpdate(
+        documentId=args.document_id, body={"requests": requests}
+    ).execute()
+    reply = (resp.get("replies") or [{}])[0].get("addDocumentTab", {})
+    tab_props = reply.get("tabProperties", {})
+    tab_id = tab_props.get("tabId")
+    if not tab_id:
+        print("ERROR: Docs API did not return a tabId for the new tab", file=sys.stderr)
+        sys.exit(1)
+
+    inserted = 0
+    if getattr(args, "text", None):
+        text = args.text
+        if not text.endswith("\n"):
+            text += "\n"
+        svc.documents().batchUpdate(
+            documentId=args.document_id,
+            body={
+                "requests": [{
+                    "insertText": {
+                        "text": text,
+                        "location": {
+                            "tabId": tab_id,
+                            "index": 1,
+                        },
+                    }
+                }]
+            },
+        ).execute()
+        inserted = len(text.rstrip("\n"))
+
+    print(json.dumps({
+        "documentId": args.document_id,
+        "tabId": tab_id,
+        "title": args.title,
+        "inserted": inserted,
+        "url": f"https://docs.google.com/document/d/{args.document_id}/edit?tab={tab_id}",
+    }))
+
+
 def cmd_docs_replace_text(args):
     """Find and replace text in a document."""
     svc = _docs_service()
@@ -1643,7 +1776,7 @@ def _validate_and_normalize_doc_spec(spec):
 
 
 def _build_rich_document_python(spec, output_path):  # noqa: C901
-    """Build a rich .docx from a JSON spec using python-docx (workspace fallback).
+    """Build a rich .docx from a JSON spec using python-docx (sandbox fallback).
 
     Supports all element types used in creative reports:
     heading, subtitle, paragraph, accentBar, divider, spacer,
@@ -2190,7 +2323,7 @@ def _build_rich_document(spec, output_path):
     """Build a rich .docx file from a JSON spec.
 
     Tries Node.js (docx-js) first for full fidelity. Falls back to
-    python-docx when node is not available (e.g. local runtime workspace on Linux).
+    python-docx when node is not available (e.g. Docker sandbox on Linux).
     """
     import shutil
     import subprocess
@@ -2274,181 +2407,17 @@ def _build_rich_presentation(spec, output_path):
     return output_path, spec_warnings
 
 
-def _find_playwright_chromium():
-    """Find a local Playwright Chromium executable when default discovery is unavailable."""
-    import glob as glob_mod
-
-    explicit = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
-    if explicit and pathlib.Path(explicit).exists():
-        return explicit
-
-    candidates = []
-    for base in [
-        pathlib.Path.home() / "Library" / "Caches" / "ms-playwright",
-        _workspace_root() / "browser-browsers",
-    ]:
-        candidates.extend(glob_mod.glob(str(base / "chromium_headless_shell-*" / "chrome-headless-shell-mac-arm64" / "chrome-headless-shell")))
-        candidates.extend(glob_mod.glob(str(base / "chromium-*" / "chrome-mac" / "Chromium.app" / "Contents" / "MacOS" / "Chromium")))
-
-    for candidate in sorted(candidates, reverse=True):
-        if pathlib.Path(candidate).exists():
-            return candidate
-    return None
-
-
-def _render_html_slides_to_images(html_dir, render_dir, width=960, height=540, scale=2, pattern="*.html"):
-    """Render standalone HTML slide files to full-slide PNG images."""
-    from PIL import Image, ImageDraw
-    from playwright.sync_api import sync_playwright
-
-    html_dir = pathlib.Path(html_dir)
-    render_dir = pathlib.Path(render_dir)
-    if not html_dir.exists() or not html_dir.is_dir():
-        raise RuntimeError(f"HTML slide directory not found: {html_dir}")
-
-    html_files = sorted(path for path in html_dir.glob(pattern) if path.is_file() and path.suffix.lower() in {".html", ".htm"})
-    if not html_files:
-        raise RuntimeError(f"No HTML slide files found in {html_dir} matching {pattern}")
-
-    render_dir.mkdir(parents=True, exist_ok=True)
-    for old_png in render_dir.glob("*.png"):
-        old_png.unlink()
-
-    executable_path = _find_playwright_chromium()
-    launch_kwargs = {
-        "headless": True,
-        "args": ["--no-sandbox", "--disable-dev-shm-usage", "--font-render-hinting=none"],
-    }
-    if executable_path:
-        launch_kwargs["executable_path"] = executable_path
-
-    image_paths = []
-    with sync_playwright() as p:
-        browser = p.chromium.launch(**launch_kwargs)
-        context = browser.new_context(
-            viewport={"width": width, "height": height},
-            device_scale_factor=scale,
-        )
-        page = context.new_page()
-        for idx, html_file in enumerate(html_files, start=1):
-            page.goto(html_file.resolve().as_uri(), wait_until="networkidle")
-            page.emulate_media(media="screen")
-            page.evaluate("""() => {
-                document.documentElement.style.margin = '0';
-                document.documentElement.style.padding = '0';
-                document.body.style.margin = '0';
-                document.body.style.padding = '0';
-                document.body.style.background = '#FFFFFF';
-            }""")
-            out_path = render_dir / f"slide-{idx:02d}.png"
-            page.screenshot(
-                path=str(out_path),
-                full_page=False,
-                clip={"x": 0, "y": 0, "width": width, "height": height},
-                omit_background=False,
-            )
-            image_paths.append(str(out_path))
-        context.close()
-        browser.close()
-
-    contact_sheet = render_dir / "contact-sheet.png"
-    thumbs = []
-    thumb_w = 320
-    thumb_h = int(thumb_w * height / width)
-    for image_path in image_paths:
-        img = Image.open(image_path).convert("RGB")
-        img.thumbnail((thumb_w, thumb_h))
-        thumbs.append((pathlib.Path(image_path).name, img.copy()))
-        img.close()
-    if thumbs:
-        cols = 4
-        pad = 18
-        label_h = 22
-        rows = (len(thumbs) + cols - 1) // cols
-        sheet = Image.new("RGB", (cols * thumb_w + (cols + 1) * pad, rows * (thumb_h + label_h) + (rows + 1) * pad), "white")
-        draw = ImageDraw.Draw(sheet)
-        for i, (name, thumb) in enumerate(thumbs):
-            col = i % cols
-            row = i // cols
-            x = pad + col * (thumb_w + pad)
-            y = pad + row * (thumb_h + label_h + pad)
-            sheet.paste(thumb, (x, y + label_h))
-            draw.text((x, y), name, fill=(24, 38, 29))
-        sheet.save(contact_sheet)
-
-    return {
-        "htmlDir": str(html_dir),
-        "renderDir": str(render_dir),
-        "images": image_paths,
-        "contactSheet": str(contact_sheet) if contact_sheet.exists() else None,
-        "count": len(image_paths),
-    }
-
-
-def _build_html_image_presentation(render_dir, output_path, title):
-    """Build a full-bleed image-based .pptx from rendered HTML slide PNGs."""
-    import shutil
-    import subprocess
-
-    builder = SCRIPTS_DIR / "html-image-slide-builder" / "index.js"
-    if not shutil.which("node"):
-        raise RuntimeError("Node.js is required for HTML image slide building but 'node' was not found in PATH")
-    if not builder.exists():
-        raise RuntimeError(f"HTML image slide builder not found at {builder}")
-
-    result = subprocess.run(
-        [
-            "node",
-            str(builder),
-            "--images-dir",
-            str(render_dir),
-            "--output",
-            str(output_path),
-            "--title",
-            title,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"HTML image slide builder failed: {result.stderr.strip() or result.stdout.strip()}")
-    return output_path
-
-
-def _upload_pptx_as_google_slides(pptx_path, title, folder_id=None):
-    """Upload .pptx to Drive and convert it into a native Google Slides deck."""
+def _upload_pptx_to_drive(pptx_path, title, folder_id=None, convert=True):
+    """Upload .pptx to Drive. By default converts to a NATIVE Google Slides
+    presentation (editable, works with slides get/export/thumbnails).
+    Pass convert=False to keep the raw .pptx file."""
     from googleapiclient.http import MediaFileUpload
     drive = _drive_service()
 
     metadata = {
         "name": title,
-        "mimeType": "application/vnd.google-apps.presentation",
-    }
-    if folder_id:
-        metadata["parents"] = [folder_id]
-
-    media = MediaFileUpload(
-        str(pptx_path),
-        mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        resumable=True,
-    )
-    uploaded = drive.files().create(
-        body=metadata,
-        media_body=media,
-        fields="id, name, webViewLink",
-    ).execute()
-    return uploaded
-
-
-def _upload_pptx_to_drive(pptx_path, title, folder_id=None):
-    """Upload .pptx to Drive as a native file (not converted). Returns file metadata."""
-    from googleapiclient.http import MediaFileUpload
-    drive = _drive_service()
-
-    metadata = {
-        "name": title,
-        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "mimeType": ("application/vnd.google-apps.presentation" if convert else
+                     "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
     }
     if folder_id:
         metadata["parents"] = [folder_id]
@@ -2517,15 +2486,23 @@ def _read_spec(args):
             sys.exit(1)
 
 
-def _link_share_file(file_id):
-    """Make a Drive file link-shareable (anyone with link can view). Returns share URL."""
+def _link_share_file(file_id, role="reader"):
+    """Make a Drive file link-shareable. Returns share URL.
+
+    Supports shared-drive files and preserves the requested role.
+    """
     drive = _drive_service()
     drive.permissions().create(
         fileId=file_id,
-        body={"type": "anyone", "role": "reader"},
+        body={"type": "anyone", "role": role},
         fields="id",
+        supportsAllDrives=True,
     ).execute()
-    info = drive.files().get(fileId=file_id, fields="webViewLink").execute()
+    info = drive.files().get(
+        fileId=file_id,
+        fields="webViewLink",
+        supportsAllDrives=True,
+    ).execute()
     return info["webViewLink"]
 
 
@@ -2658,8 +2635,19 @@ def cmd_sheets_create(args):
         }
     ss = svc.spreadsheets().create(body=body).execute()
     ss_id = ss["spreadsheetId"]
+
+    folder_id = getattr(args, "folder", None)
+    if folder_id:
+        drive = _drive_service()
+        drive.files().update(
+            fileId=ss_id,
+            addParents=folder_id,
+            removeParents="root",
+            fields="id, parents",
+        ).execute()
+
     url = f"https://docs.google.com/spreadsheets/d/{ss_id}/edit"
-    print(json.dumps({"spreadsheetId": ss_id, "url": url}))
+    print(json.dumps({"spreadsheetId": ss_id, "url": url, "folder": folder_id}))
 
 
 def cmd_sheets_get(args):
@@ -2725,35 +2713,52 @@ def cmd_sheets_format(args):
     # Parse range like A1:D1 to grid range
     grid_range = _parse_a1_to_grid(args.spreadsheet_id, args.range, svc)
 
+    # Build a PRECISE field mask so untouched properties are preserved.
+    # A blanket "userEnteredFormat" mask would erase every format property
+    # not present in cell_format (bg, number format, wrap, ...).
     cell_format = {}
-    if style.get("bold"):
-        cell_format.setdefault("textFormat", {})["bold"] = True
-    if style.get("italic"):
-        cell_format.setdefault("textFormat", {})["italic"] = True
+    fields = []
+    if style.get("bold") is not None:
+        cell_format.setdefault("textFormat", {})["bold"] = bool(style["bold"])
+        fields.append("userEnteredFormat.textFormat.bold")
+    if style.get("italic") is not None:
+        cell_format.setdefault("textFormat", {})["italic"] = bool(style["italic"])
+        fields.append("userEnteredFormat.textFormat.italic")
     if style.get("fontSize"):
         cell_format.setdefault("textFormat", {})["fontSize"] = style["fontSize"]
+        fields.append("userEnteredFormat.textFormat.fontSize")
     if style.get("fontFamily"):
         cell_format.setdefault("textFormat", {})["fontFamily"] = style["fontFamily"]
+        fields.append("userEnteredFormat.textFormat.fontFamily")
     if style.get("textColor"):
         cell_format.setdefault("textFormat", {})["foregroundColorStyle"] = {
             "rgbColor": _hex_to_rgb(style["textColor"])
         }
+        fields.append("userEnteredFormat.textFormat.foregroundColorStyle")
     if style.get("backgroundColor"):
         cell_format["backgroundColorStyle"] = {
             "rgbColor": _hex_to_rgb(style["backgroundColor"])
         }
+        fields.append("userEnteredFormat.backgroundColorStyle")
     if style.get("horizontalAlignment"):
         cell_format["horizontalAlignment"] = style["horizontalAlignment"]
+        fields.append("userEnteredFormat.horizontalAlignment")
     if style.get("numberFormat"):
         cell_format["numberFormat"] = style["numberFormat"]
+        fields.append("userEnteredFormat.numberFormat")
     if style.get("wrapStrategy"):
         cell_format["wrapStrategy"] = style["wrapStrategy"]
+        fields.append("userEnteredFormat.wrapStrategy")
+
+    if not fields:
+        print(json.dumps({"formatted": args.range, "note": "no style keys recognized"}))
+        return
 
     requests = [{
         "repeatCell": {
             "range": grid_range,
             "cell": {"userEnteredFormat": cell_format},
-            "fields": "userEnteredFormat",
+            "fields": ",".join(fields),
         }
     }]
 
@@ -2891,6 +2896,266 @@ def cmd_sheets_add_tab(args):
     ).execute()
     sheet_id = resp["replies"][0]["addSheet"]["properties"]["sheetId"]
     print(json.dumps({"sheetId": sheet_id, "title": args.tab_title}))
+
+
+def _quote_sheet_a1_title(title):
+    return "'" + str(title).replace("'", "''") + "'"
+
+
+def _parse_spreadsheet_id(value):
+    """Accept a raw spreadsheet ID, a Sheets URL, or a Drive URL."""
+    text = str(value).strip()
+    match = re.search(r"/spreadsheets/d/([a-zA-Z0-9_-]+)", text)
+    if match:
+        return match.group(1)
+    if re.fullmatch(r"[a-zA-Z0-9_-]{20,}", text):
+        return text
+    return None
+
+
+def _escape_drive_query_text(value):
+    return str(value).replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _resolve_spreadsheet_book(book):
+    """Resolve <book> as a spreadsheet ID/URL or Drive spreadsheet title search."""
+    spreadsheet_id = _parse_spreadsheet_id(book)
+    if spreadsheet_id:
+        return spreadsheet_id, None
+
+    drive = _drive_service()
+    query = _escape_drive_query_text(book)
+    result = drive.files().list(
+        q=(
+            "trashed = false "
+            "and mimeType = 'application/vnd.google-apps.spreadsheet' "
+            f"and name contains '{query}'"
+        ),
+        pageSize=10,
+        fields="files(id, name, modifiedTime, webViewLink)",
+        orderBy="modifiedTime desc",
+        supportsAllDrives=True,
+        includeItemsFromAllDrives=True,
+        corpora="allDrives",
+    ).execute()
+    files = result.get("files", [])
+    if not files:
+        print(f"ERROR: No spreadsheet found for book query '{book}'.", file=sys.stderr)
+        sys.exit(1)
+
+    exact = [f for f in files if f.get("name") == book]
+    chosen = exact[0] if exact else files[0]
+    return chosen["id"], chosen
+
+
+def _parse_iso_date(value):
+    if not value:
+        return date.today()
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        print("ERROR: --date must use YYYY-MM-DD format.", file=sys.stderr)
+        sys.exit(1)
+
+
+def _render_dated_tab_title(pattern, target_date, country=None):
+    if "<COUNTRY>" in pattern and not country:
+        print("ERROR: pattern contains <COUNTRY>; pass --country.", file=sys.stderr)
+        sys.exit(1)
+
+    title = pattern.replace("<COUNTRY>", country or "")
+    replacements = {
+        "YYYY": target_date.strftime("%Y"),
+        "YY": target_date.strftime("%y"),
+        "MM": target_date.strftime("%m"),
+        "DD": target_date.strftime("%d"),
+    }
+    for token in ("YYYY", "YY", "MM", "DD"):
+        title = title.replace(token, replacements[token])
+    return re.sub(r"\s+", " ", title).strip()
+
+
+def _dated_tab_pattern_regex(pattern, country=None):
+    marker = "__COUNTRY__"
+    text = pattern.replace("<COUNTRY>", marker)
+    escaped = re.escape(text)
+    escaped = escaped.replace(re.escape(marker), re.escape(country) if country else r".+?")
+    escaped = escaped.replace("YYYY", r"\d{4}")
+    escaped = escaped.replace("YY", r"\d{2}")
+    escaped = escaped.replace("MM", r"\d{2}")
+    escaped = escaped.replace("DD", r"\d{2}")
+    return re.compile(f"^{escaped}$")
+
+
+def _find_dated_source_sheet(sheets, pattern, target_title, country=None, source_tab=None):
+    if source_tab:
+        for sheet in sheets:
+            if sheet["properties"]["title"] == source_tab:
+                return sheet
+        print(f"ERROR: Source tab '{source_tab}' not found.", file=sys.stderr)
+        sys.exit(1)
+
+    pattern_re = _dated_tab_pattern_regex(pattern, country)
+    matches = [
+        sheet
+        for sheet in sheets
+        if sheet["properties"]["title"] != target_title
+        and pattern_re.match(sheet["properties"]["title"])
+    ]
+    if matches:
+        return sorted(matches, key=lambda s: s["properties"].get("index", 0))[-1]
+
+    existing = [sheet for sheet in sheets if sheet["properties"]["title"] != target_title]
+    if not existing:
+        print("ERROR: Spreadsheet has no existing tab to copy headers from.", file=sys.stderr)
+        sys.exit(1)
+    return sorted(existing, key=lambda s: s["properties"].get("index", 0))[-1]
+
+
+def _detect_header_rows(svc, spreadsheet_id, source_title, source_props, header_rows_arg):
+    if header_rows_arg != "auto":
+        return int(header_rows_arg)
+
+    frozen = source_props.get("gridProperties", {}).get("frozenRowCount") or 0
+    if frozen >= 2:
+        return 2
+
+    range_name = f"{_quote_sheet_a1_title(source_title)}!1:2"
+    try:
+        result = svc.spreadsheets().values().get(
+            spreadsheetId=spreadsheet_id,
+            range=range_name,
+            valueRenderOption="FORMATTED_VALUE",
+        ).execute()
+        rows = result.get("values", [])
+    except Exception:
+        rows = []
+
+    if len(rows) >= 2:
+        first = rows[0]
+        second = rows[1]
+        first_nonempty = sum(1 for value in first if str(value).strip())
+        second_nonempty = sum(1 for value in second if str(value).strip())
+        first_width = len(first)
+        has_merged_like_blanks = first_width > first_nonempty
+        if second_nonempty >= 2 and (has_merged_like_blanks or first_nonempty <= second_nonempty):
+            return 2
+
+    return 1
+
+
+def cmd_sheets_add_dated_tab(args):
+    """Add a new date-named tab and copy header structure from the prior tab."""
+    svc = _sheets_service()
+    spreadsheet_id, matched_file = _resolve_spreadsheet_book(args.book)
+    target_date = _parse_iso_date(args.date)
+    target_title = _render_dated_tab_title(args.pattern, target_date, args.country)
+
+    ss = svc.spreadsheets().get(
+        spreadsheetId=spreadsheet_id,
+        fields="spreadsheetId,properties.title,sheets.properties",
+    ).execute()
+    sheets = ss.get("sheets", [])
+    for sheet in sheets:
+        if sheet["properties"]["title"] == target_title:
+            if args.if_exists == "skip":
+                print(json.dumps({
+                    "created": False,
+                    "skipped": True,
+                    "reason": "tab_exists",
+                    "spreadsheetId": spreadsheet_id,
+                    "title": target_title,
+                    "sheetId": sheet["properties"]["sheetId"],
+                }))
+                return
+            print(f"ERROR: Tab '{target_title}' already exists.", file=sys.stderr)
+            sys.exit(1)
+
+    source_sheet = _find_dated_source_sheet(
+        sheets,
+        args.pattern,
+        target_title,
+        country=args.country,
+        source_tab=args.source_tab,
+    )
+    source_props = source_sheet["properties"]
+    grid = source_props.get("gridProperties", {})
+    header_rows = _detect_header_rows(
+        svc,
+        spreadsheet_id,
+        source_props["title"],
+        source_props,
+        args.header_rows,
+    )
+    column_count = max(1, int(grid.get("columnCount") or 26))
+    row_count = max(header_rows, int(grid.get("rowCount") or 1000))
+    frozen_rows = max(header_rows, int(grid.get("frozenRowCount") or 0))
+
+    result = {
+        "created": False,
+        "spreadsheetId": spreadsheet_id,
+        "spreadsheetTitle": ss.get("properties", {}).get("title"),
+        "matchedBook": matched_file,
+        "title": target_title,
+        "pattern": args.pattern,
+        "date": target_date.isoformat(),
+        "sourceTitle": source_props["title"],
+        "sourceSheetId": source_props["sheetId"],
+        "headerRows": header_rows,
+    }
+
+    if args.dry_run:
+        print(json.dumps(result, indent=2))
+        return
+
+    add_props = {
+        "title": target_title,
+        "index": source_props.get("index", len(sheets)) + 1,
+        "gridProperties": {
+            "rowCount": row_count,
+            "columnCount": column_count,
+            "frozenRowCount": frozen_rows,
+        },
+    }
+    if args.color:
+        add_props["tabColorStyle"] = {"rgbColor": _hex_to_rgb(args.color)}
+
+    add_resp = svc.spreadsheets().batchUpdate(
+        spreadsheetId=spreadsheet_id,
+        body={"requests": [{"addSheet": {"properties": add_props}}]},
+    ).execute()
+    new_sheet_id = add_resp["replies"][0]["addSheet"]["properties"]["sheetId"]
+
+    svc.spreadsheets().batchUpdate(
+        spreadsheetId=spreadsheet_id,
+        body={"requests": [{
+            "copyPaste": {
+                "source": {
+                    "sheetId": source_props["sheetId"],
+                    "startRowIndex": 0,
+                    "endRowIndex": header_rows,
+                    "startColumnIndex": 0,
+                    "endColumnIndex": column_count,
+                },
+                "destination": {
+                    "sheetId": new_sheet_id,
+                    "startRowIndex": 0,
+                    "endRowIndex": header_rows,
+                    "startColumnIndex": 0,
+                    "endColumnIndex": column_count,
+                },
+                "pasteType": "PASTE_NORMAL",
+                "pasteOrientation": "NORMAL",
+            }
+        }]},
+    ).execute()
+
+    result.update({
+        "created": True,
+        "sheetId": new_sheet_id,
+        "url": f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit#gid={new_sheet_id}",
+    })
+    print(json.dumps(result, indent=2))
 
 
 def cmd_sheets_delete_tab(args):
@@ -3427,13 +3692,12 @@ def cmd_sheets_build_rich(args):
     if args.output:
         output_path = pathlib.Path(args.output)
         _build_rich_spreadsheet(spec, str(output_path))
-        print(json.dumps({"localPath": str(output_path), "title": title}, indent=2))
-        return
-
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        output_path = pathlib.Path(tmp_dir) / f"{title}.xlsx"
-        _build_rich_spreadsheet(spec, str(output_path))
         uploaded = _upload_xlsx_as_sheets(str(output_path), title, folder_id=args.folder)
+    else:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output_path = pathlib.Path(tmp_dir) / f"{title}.xlsx"
+            _build_rich_spreadsheet(spec, str(output_path))
+            uploaded = _upload_xlsx_as_sheets(str(output_path), title, folder_id=args.folder)
 
     ss_id = uploaded["id"]
     _auto_share_org(ss_id)
@@ -3548,6 +3812,84 @@ def _download_sheet_as_xlsx(spreadsheet_id, output_path):
         done = False
         while not done:
             _, done = downloader.next_chunk()
+
+
+def _themes_dir():
+    return str(SKILL_DIR / "themes")
+
+
+def cmd_sheets_build_native(args):
+    """Build a native Google Sheet from spec v2 (tables, native charts, formulas, themes)."""
+    import sheets_native
+    spec = _read_spec(args)
+    if getattr(args, "theme", None):
+        spec["theme"] = args.theme
+    dry = getattr(args, "dry_run", False)
+    sheets = _sheets_service() if not dry else None
+    drive = _drive_service() if not dry else None
+    result = sheets_native.build_native(
+        sheets, drive, spec, title=args.title, folder=args.folder,
+        link_share=args.link_share, dry_run=dry, themes_dir=_themes_dir(),
+        share_org=None if dry else _auto_share_org,
+        link_share_fn=None if dry else _link_share_file)
+    if not dry and getattr(args, "share", None):
+        _drive_service().permissions().create(
+            fileId=result["spreadsheetId"],
+            body={"type": "user", "emailAddress": args.share, "role": "writer"},
+            fields="id", supportsAllDrives=True, sendNotificationEmail=False).execute()
+        result["sharedWith"] = args.share
+    print(json.dumps(result, indent=2))
+
+
+def cmd_sheets_apply(args):
+    """Apply spec v2 blocks to an existing spreadsheet (adds tabs/blocks, keeps formatting doctrine)."""
+    import sheets_native
+    spec = _read_spec(args)
+    if getattr(args, "theme", None):
+        spec["theme"] = args.theme
+    result = sheets_native.apply_spec(
+        _sheets_service(), args.spreadsheet_id, spec,
+        dry_run=getattr(args, "dry_run", False), themes_dir=_themes_dir())
+    print(json.dumps(result, indent=2))
+
+
+def cmd_sheets_append_rows(args):
+    """Append typed rows with formatting hygiene (inherit formats, extend table/banding, re-fill formulas)."""
+    import sheets_native
+    if getattr(args, "data", None):
+        try:
+            data = json.loads(args.data)
+        except json.JSONDecodeError as e:
+            print(f"ERROR: Invalid JSON for --data: {e}", file=sys.stderr)
+            sys.exit(1)
+    else:
+        data = _read_spec(args)
+    if isinstance(data, dict):
+        data = data.get("rows", [])
+    result = sheets_native.append_rows(
+        _sheets_service(), args.spreadsheet_id, args.sheet, data,
+        dry_run=getattr(args, "dry_run", False),
+        table_name=getattr(args, "table", None))
+    print(json.dumps(result, indent=2))
+
+
+def cmd_sheets_restyle(args):
+    """Run the full design pass over an existing tab: infer types, apply theme formats/banding/widths."""
+    import sheets_native
+    result = sheets_native.restyle(
+        _sheets_service(), args.spreadsheet_id, sheet_name=getattr(args, "sheet", None),
+        theme_input=getattr(args, "theme", None), as_table=getattr(args, "as_table", False),
+        dry_run=getattr(args, "dry_run", False), themes_dir=_themes_dir())
+    print(json.dumps(result, indent=2))
+
+
+def cmd_sheets_qa(args):
+    """Export spreadsheet to PDF+PNGs for visual QA."""
+    import sheets_native
+    result = sheets_native.qa_export(
+        _sheets_service(), _drive_service(), args.spreadsheet_id,
+        args.output_dir or "./sheet-qa")
+    print(json.dumps(result, indent=2))
 
 
 def cmd_sheets_analyze(args):
@@ -3808,6 +4150,9 @@ def cmd_drive_list(args):
         pageSize=50,
         fields="files(id, name, mimeType, modifiedTime, webViewLink)",
         orderBy="modifiedTime desc",
+        supportsAllDrives=True,
+        includeItemsFromAllDrives=True,
+        corpora="allDrives",
     ).execute()
 
     files = results.get("files", [])
@@ -3820,8 +4165,8 @@ def cmd_drive_share(args):
         print("ERROR: --anyone and --email are mutually exclusive", file=sys.stderr)
         sys.exit(1)
     if args.anyone:
-        url = _link_share_file(args.file_id)
-        print(json.dumps({"shared": True, "type": "anyone", "url": url}))
+        url = _link_share_file(args.file_id, args.role)
+        print(json.dumps({"shared": True, "type": "anyone", "role": args.role, "url": url}))
     elif args.email:
         drive = _drive_service()
         drive.permissions().create(
@@ -3892,7 +4237,11 @@ def cmd_drive_create_folder(args):
     if args.parent:
         metadata["parents"] = [args.parent]
 
-    folder = drive.files().create(body=metadata, fields="id, name, webViewLink").execute()
+    folder = drive.files().create(
+        body=metadata,
+        fields="id, name, webViewLink",
+        supportsAllDrives=True,
+    ).execute()
     print(json.dumps(folder, indent=2))
 
 
@@ -3908,14 +4257,15 @@ def cmd_drive_rename(args):
 
 
 def cmd_drive_trash(args):
-    """Move a file to Drive trash."""
+    """Move a file to Google Drive trash."""
     drive = _drive_service()
     updated = drive.files().update(
         fileId=args.file_id,
         body={"trashed": True},
         fields="id, name, trashed",
+        supportsAllDrives=True,
     ).execute()
-    print(json.dumps(updated, indent=2))
+    print(json.dumps({"trashed": True, **updated}, indent=2))
 
 
 def cmd_drive_search(args):
@@ -3934,6 +4284,9 @@ def cmd_drive_search(args):
         pageSize=limit,
         fields="files(id, name, mimeType, modifiedTime, webViewLink, parents)",
         orderBy="modifiedTime desc",
+        supportsAllDrives=True,
+        includeItemsFromAllDrives=True,
+        corpora="allDrives",
     ).execute()
 
     files = results.get("files", [])
@@ -3945,12 +4298,28 @@ def cmd_drive_download(args):
     from googleapiclient.http import MediaIoBaseDownload
     drive = _drive_service()
 
-    # Get file metadata
-    meta = drive.files().get(fileId=args.file_id, fields="id, name, mimeType, size").execute()
+    # supportsAllDrives=True is required for files living in Shared Drives —
+    # without it the API returns 404 even for files the auth'd user can see
+    # in the browser via a link-share.
+    meta = drive.files().get(
+        fileId=args.file_id,
+        fields="id, name, mimeType, size",
+        supportsAllDrives=True,
+    ).execute()
     file_name = meta.get("name", args.file_id)
+
+    if args.output and getattr(args, "output_dir", None):
+        print(json.dumps({"error": "--output and --output-dir are mutually exclusive"}))
+        sys.exit(1)
 
     if args.output:
         out_path = pathlib.Path(args.output)
+    elif getattr(args, "output_dir", None):
+        # Use the real Drive filename so downstream mime-sniffers see a
+        # real extension (e.g. .png / .mp4). Fixes preupload_worker's
+        # "<file_id>.bin" path which made Meta reject images with
+        # "Invalid parameter" because it had no type signal.
+        out_path = pathlib.Path(args.output_dir) / file_name
     else:
         media_dir = _workspace_root() / "media"
         media_dir.mkdir(parents=True, exist_ok=True)
@@ -3975,7 +4344,7 @@ def cmd_drive_download(args):
             print(json.dumps({"error": f"Cannot download Google type: {mime}"}))
             sys.exit(1)
     else:
-        request = drive.files().get_media(fileId=args.file_id)
+        request = drive.files().get_media(fileId=args.file_id, supportsAllDrives=True)
 
     # Chunked download (8MB chunks)
     with open(out_path, "wb") as f:
@@ -3996,7 +4365,13 @@ def cmd_drive_download(args):
 
 
 def cmd_drive_download_folder(args):
-    """Download all files from a Drive folder."""
+    """Download all files from a Drive folder.
+
+    With --recursive, also walks subfolders breadth-first up to --max-depth
+    levels. Media files from nested folders are flattened into output_dir
+    with a "__<parentName>" filename suffix on collision so callers that
+    expect a flat listing (e.g. dashboard-staging-worker) still work.
+    """
     from googleapiclient.http import MediaIoBaseDownload
     drive = _drive_service()
 
@@ -4006,44 +4381,79 @@ def cmd_drive_download_folder(args):
         out_dir = _workspace_root() / "media" / "drive-download"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Build query
-    q_parts = [f"'{args.folder_id}' in parents", "trashed = false"]
-
     VIDEO_MIMES = ["video/mp4", "video/quicktime", "video/x-msvideo", "video/webm", "video/mpeg"]
     IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/tiff"]
+    FOLDER_MIME = "application/vnd.google-apps.folder"
+    recurse = getattr(args, "recursive", False)
+    max_depth = getattr(args, "max_depth", 5)
 
-    if args.filter == "video":
-        mime_clauses = " or ".join(f"mimeType = '{m}'" for m in VIDEO_MIMES)
-        q_parts.append(f"({mime_clauses})")
-    elif args.filter == "image":
-        mime_clauses = " or ".join(f"mimeType = '{m}'" for m in IMAGE_MIMES)
-        q_parts.append(f"({mime_clauses})")
-    # 'all' = no mime filter, but skip Google Docs types
+    def list_folder(folder_id):
+        files_only: list[dict] = []
+        subfolders: list[dict] = []
+        q_parts = [f"'{folder_id}' in parents", "trashed = false"]
+        # Note: we can't mime-filter at query level if we also want subfolders.
+        # Pull everything then filter in Python below.
+        page_token = None
+        while True:
+            resp = drive.files().list(
+                q=" and ".join(q_parts),
+                pageSize=100,
+                fields="nextPageToken, files(id, name, mimeType, size)",
+                pageToken=page_token,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            ).execute()
+            for f in resp.get("files", []):
+                mime = f.get("mimeType", "")
+                if mime == FOLDER_MIME:
+                    subfolders.append(f)
+                elif mime.startswith("application/vnd.google-apps."):
+                    continue  # skip Docs/Sheets/Slides
+                elif args.filter == "video" and mime not in VIDEO_MIMES:
+                    continue
+                elif args.filter == "image" and mime not in IMAGE_MIMES:
+                    continue
+                else:
+                    files_only.append(f)
+            page_token = resp.get("nextPageToken")
+            if not page_token:
+                break
+        return files_only, subfolders
 
-    # Paginated listing
-    all_files = []
-    page_token = None
-    while True:
-        resp = drive.files().list(
-            q=" and ".join(q_parts),
-            pageSize=100,
-            fields="nextPageToken, files(id, name, mimeType, size)",
-            pageToken=page_token,
-        ).execute()
-        all_files.extend(resp.get("files", []))
-        page_token = resp.get("nextPageToken")
-        if not page_token:
-            break
-
-    # Filter out Google Docs types (can't direct-download) unless specifically requested
-    if args.filter == "all":
-        all_files = [f for f in all_files if not f.get("mimeType", "").startswith("application/vnd.google-apps.")]
+    # BFS walk: (folder_id, folder_name_chain, depth)
+    all_files: list[dict] = []
+    visited: set[str] = set()
+    queue: list[tuple[str, list[str], int]] = [(args.folder_id, [], 0)]
+    while queue:
+        fid, parent_chain, depth = queue.pop(0)
+        if fid in visited:
+            continue
+        visited.add(fid)
+        files, subfolders = list_folder(fid)
+        for f in files:
+            # Stash the parent chain so we can de-collide filenames downstream.
+            f["_parent_chain"] = list(parent_chain)
+            all_files.append(f)
+        if recurse and depth < max_depth:
+            for sub in subfolders:
+                queue.append((sub["id"], parent_chain + [sub.get("name", sub["id"])], depth + 1))
 
     manifest = []
     for file_meta in all_files:
         fid = file_meta["id"]
-        fname = file_meta.get("name", fid)
-        out_path = out_dir / fname
+        fname_original = file_meta.get("name", fid)
+        # De-collision for flattened recursive walk: if two subfolders have
+        # files with the same name, suffix the second+ with __<parent>.
+        parent_chain = file_meta.get("_parent_chain") or []
+        candidate = out_dir / fname_original
+        fname = fname_original
+        if candidate.exists() and parent_chain:
+            stem = pathlib.Path(fname_original).stem
+            suffix = pathlib.Path(fname_original).suffix
+            parent_tag = "__".join(parent_chain).replace("/", "_")
+            fname = f"{stem}__{parent_tag}{suffix}"
+            candidate = out_dir / fname
+        out_path = candidate
 
         # Skip if already exists and same size
         if out_path.exists():
@@ -4056,12 +4466,13 @@ def cmd_drive_download_folder(args):
                     "path": str(out_path),
                     "size_bytes": existing_size,
                     "mime_type": file_meta.get("mimeType", ""),
+                    "parent_chain": parent_chain,
                     "skipped": True,
                 })
                 continue
 
         try:
-            request = drive.files().get_media(fileId=fid)
+            request = drive.files().get_media(fileId=fid, supportsAllDrives=True)
             with open(out_path, "wb") as f:
                 downloader = MediaIoBaseDownload(f, request, chunksize=8 * 1024 * 1024)
                 done = False
@@ -4074,6 +4485,7 @@ def cmd_drive_download_folder(args):
                 "path": str(out_path),
                 "size_bytes": out_path.stat().st_size,
                 "mime_type": file_meta.get("mimeType", ""),
+                "parent_chain": parent_chain,
                 "skipped": False,
             })
         except Exception as exc:
@@ -4081,6 +4493,7 @@ def cmd_drive_download_folder(args):
                 "file_id": fid,
                 "name": fname,
                 "error": str(exc),
+                "parent_chain": parent_chain,
                 "skipped": False,
             })
 
@@ -4140,50 +4553,6 @@ def _gmail_header(headers, name):
         if h.get("name", "").lower() == name_lower:
             return h.get("value", "")
     return ""
-
-
-def _gmail_collect_attachments(payload):
-    """Recursively collect attachment metadata from a Gmail message payload."""
-    attachments = []
-
-    def walk(part):
-        filename = part.get("filename") or ""
-        body = part.get("body", {}) or {}
-        attachment_id = body.get("attachmentId")
-        if filename and (attachment_id or body.get("data")):
-            attachments.append({
-                "filename": filename,
-                "mimeType": part.get("mimeType", ""),
-                "size": body.get("size", 0),
-                "attachmentId": attachment_id,
-                "partId": part.get("partId", ""),
-                "inlineData": bool(body.get("data") and not attachment_id),
-            })
-        for child in part.get("parts", []) or []:
-            walk(child)
-
-    walk(payload)
-    return attachments
-
-
-def _gmail_find_part_by_attachment(payload, target):
-    """Find a Gmail MIME part by attachmentId or inline filename."""
-    body = payload.get("body", {}) or {}
-    filename = payload.get("filename") or ""
-    if target.get("attachmentId") and body.get("attachmentId") == target["attachmentId"]:
-        return payload
-    if target.get("inlineData") and filename == target["filename"] and body.get("data"):
-        return payload
-    for child in payload.get("parts", []) or []:
-        found = _gmail_find_part_by_attachment(child, target)
-        if found:
-            return found
-    return None
-
-
-def _safe_attachment_filename(filename):
-    clean = re.sub(r"[^A-Za-z0-9._ -]+", "_", filename).strip(" .")
-    return clean or "attachment"
 
 
 def _plain_to_html(text):
@@ -4366,7 +4735,6 @@ def cmd_gmail_read(args):
         ).execute()
         hdrs = msg.get("payload", {}).get("headers", [])
         body = _gmail_extract_body(msg.get("payload", {}))
-        attachments = _gmail_collect_attachments(msg.get("payload", {}))
         print(json.dumps({
             "id": msg["id"],
             "threadId": msg["threadId"],
@@ -4375,73 +4743,7 @@ def cmd_gmail_read(args):
             "subject": _gmail_header(hdrs, "Subject"),
             "date": _gmail_header(hdrs, "Date"),
             "body": body,
-            "attachments": attachments,
             "labels": msg.get("labelIds", []),
-        }, indent=2))
-    except Exception as e:
-        print(json.dumps({"error": str(e)}), file=sys.stderr)
-        sys.exit(1)
-
-
-def cmd_gmail_download_attachments(args):
-    """Download all attachments from a Gmail message."""
-    import base64
-
-    svc = _gmail_service()
-    try:
-        msg = svc.users().messages().get(
-            userId="me",
-            id=args.id,
-            format="full",
-        ).execute()
-        payload = msg.get("payload", {})
-        attachments = _gmail_collect_attachments(payload)
-        output_dir = pathlib.Path(args.output_dir or "media/gmail-attachments").expanduser()
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        saved = []
-        for index, attachment in enumerate(attachments, start=1):
-            filename = _safe_attachment_filename(attachment["filename"])
-            target = output_dir / filename
-            if target.exists():
-                stem = target.stem
-                suffix = target.suffix
-                target = output_dir / f"{stem}-{index}{suffix}"
-
-            data = ""
-            if attachment.get("attachmentId"):
-                response = svc.users().messages().attachments().get(
-                    userId="me",
-                    messageId=args.id,
-                    id=attachment["attachmentId"],
-                ).execute()
-                data = response.get("data", "")
-            else:
-                part = _gmail_find_part_by_attachment(payload, attachment)
-                data = (part.get("body", {}) or {}).get("data", "") if part else ""
-
-            if not data:
-                saved.append({
-                    **attachment,
-                    "saved": False,
-                    "path": str(target),
-                    "error": "attachment had no downloadable data",
-                })
-                continue
-
-            target.write_bytes(base64.urlsafe_b64decode(data + "=="))
-            saved.append({
-                **attachment,
-                "saved": True,
-                "path": str(target),
-                "bytes": target.stat().st_size,
-            })
-
-        print(json.dumps({
-            "id": args.id,
-            "attachmentCount": len(attachments),
-            "outputDir": str(output_dir),
-            "attachments": saved,
         }, indent=2))
     except Exception as e:
         print(json.dumps({"error": str(e)}), file=sys.stderr)
@@ -4525,6 +4827,8 @@ def build_parser():
 
     # slides build-rich
     p = slides_sub.add_parser("build-rich", help="Build complete presentation from JSON spec (pptxgenjs)")
+    p.add_argument("--keep-pptx", dest="keep_pptx", action="store_true",
+                   help="Upload as raw .pptx instead of converting to native Google Slides")
     p.add_argument("--title", help="Presentation title (overrides spec title)")
     p.add_argument("--spec", help="JSON spec as inline string")
     p.add_argument("--spec-file", dest="spec_file", help="JSON spec file path (or pipe via stdin)")
@@ -4532,22 +4836,6 @@ def build_parser():
     p.add_argument("--output", help="Save .pptx locally (skip upload)")
     p.add_argument("--link-share", dest="link_share", action="store_true", help="Make link-shareable after upload")
     p.add_argument("--share", help="Share with this email address")
-    p.add_argument("--skip-qa", dest="skip_qa", action="store_true", help="Skip auto-QA step before Drive upload")
-
-    # slides build-html
-    p = slides_sub.add_parser("build-html", help="Build pixel-faithful Google Slides from standalone HTML slide files")
-    p.add_argument("html_dir", help="Directory containing one standalone .html file per slide")
-    p.add_argument("--title", help="Presentation title")
-    p.add_argument("--folder", help="Drive folder ID to upload into")
-    p.add_argument("--output", help="Save .pptx locally (skip upload)")
-    p.add_argument("--render-dir", dest="render_dir", help="Directory for rendered slide PNGs")
-    p.add_argument("--pattern", default="*.html", help="Glob pattern for slide HTML files")
-    p.add_argument("--width", type=int, default=960, help="HTML slide canvas width in CSS pixels")
-    p.add_argument("--height", type=int, default=540, help="HTML slide canvas height in CSS pixels")
-    p.add_argument("--scale", type=int, default=2, help="Device scale factor for PNG rendering")
-    p.add_argument("--link-share", dest="link_share", action="store_true", help="Make link-shareable after upload")
-    p.add_argument("--share", help="Share with this email address")
-    p.add_argument("--share-role", choices=["reader", "commenter", "writer"], default="writer", help="Role for --share")
     p.add_argument("--skip-qa", dest="skip_qa", action="store_true", help="Skip auto-QA step before Drive upload")
 
     # slides qa
@@ -4644,6 +4932,12 @@ def build_parser():
     p.add_argument("--format", required=True, choices=["pdf", "docx", "md", "html", "epub"])
     p.add_argument("--output", help="Output file path")
 
+    # docs add-tab
+    p = docs_sub.add_parser("add-tab", help="Add a Google Docs tab")
+    p.add_argument("document_id")
+    p.add_argument("--title", required=True, help="Tab title")
+    p.add_argument("--text", help="Optional plain text to insert into the tab")
+
     # docs build-rich
     p = docs_sub.add_parser("build-rich", help="Build rich document from JSON spec")
     p.add_argument("--title", help="Document title (overrides spec title)")
@@ -4672,6 +4966,7 @@ def build_parser():
     p = sheets_sub.add_parser("create", help="Create a spreadsheet")
     p.add_argument("title")
     p.add_argument("--frozen-rows", type=int, help="Number of frozen header rows")
+    p.add_argument("--folder", help="Drive folder ID to place the spreadsheet in")
 
     # sheets get
     p = sheets_sub.add_parser("get", help="Get spreadsheet metadata")
@@ -4709,6 +5004,18 @@ def build_parser():
     p.add_argument("--title", dest="tab_title", required=True)
     p.add_argument("--color", help="Tab color (#RRGGBB)")
 
+    # sheets add-dated-tab
+    p = sheets_sub.add_parser("add-dated-tab", help="Add a date-named tab and copy prior header rows")
+    p.add_argument("book", help="Spreadsheet ID, Sheets URL, or Drive title search")
+    p.add_argument("pattern", help="Tab title pattern, e.g. MM/DD/YY, MM/DD, '<COUNTRY> Overview MM/DD'")
+    p.add_argument("--date", help="Date to render into the pattern (YYYY-MM-DD; default today)")
+    p.add_argument("--country", help="Replacement for <COUNTRY> in pattern")
+    p.add_argument("--source-tab", help="Existing tab to copy headers from (default auto-detect prior matching tab)")
+    p.add_argument("--header-rows", default="auto", choices=["auto", "1", "2"], help="Header rows to copy (default auto)")
+    p.add_argument("--if-exists", default="error", choices=["error", "skip"], help="What to do when target tab already exists")
+    p.add_argument("--color", help="Tab color (#RRGGBB)")
+    p.add_argument("--dry-run", action="store_true", help="Resolve target/source without creating a tab")
+
     # sheets delete-tab
     p = sheets_sub.add_parser("delete-tab", help="Delete a tab/sheet")
     p.add_argument("spreadsheet_id")
@@ -4744,6 +5051,48 @@ def build_parser():
     p.add_argument("--link-share", dest="link_share", action="store_true", help="Make link-shareable")
     p.add_argument("--share", help="Share with this email address")
     p.add_argument("--parallel", type=int, default=4, help="Max parallel workers (default: 4)")
+
+    # sheets build-native (PRIMARY for new spreadsheets)
+    p = sheets_sub.add_parser("build-native", help="Build native Google Sheet from spec v2 (tables, charts, formulas, themes)")
+    p.add_argument("--title", help="Spreadsheet title (overrides spec title)")
+    p.add_argument("--folder", help="Drive folder ID")
+    p.add_argument("--link-share", dest="link_share", action="store_true", help="Make link-shareable")
+    p.add_argument("--share", help="Share with this email address (writer)")
+    p.add_argument("--theme", help="Theme name (clean|midnight|boardroom|forest|ember or themes/*.json)")
+    p.add_argument("--dry-run", dest="dry_run", action="store_true", help="Print API requests without calling Google")
+    p.add_argument("--spec", help="JSON spec as inline string")
+    p.add_argument("--spec-file", dest="spec_file", help="JSON spec file path (or pipe via stdin)")
+
+    # sheets apply
+    p = sheets_sub.add_parser("apply", help="Apply spec v2 blocks to an existing spreadsheet")
+    p.add_argument("spreadsheet_id")
+    p.add_argument("--theme", help="Theme name")
+    p.add_argument("--dry-run", dest="dry_run", action="store_true")
+    p.add_argument("--spec", help="JSON spec as inline string")
+    p.add_argument("--spec-file", dest="spec_file", help="JSON spec file path (or pipe via stdin)")
+
+    # sheets append-rows
+    p = sheets_sub.add_parser("append-rows", help="Append typed rows with formatting hygiene (extends tables/banding, re-fills formulas)")
+    p.add_argument("spreadsheet_id")
+    p.add_argument("--sheet", required=True, help="Tab name")
+    p.add_argument("--table", help="Target table name (required when the tab has multiple tables)")
+    p.add_argument("--data", help="JSON array of rows (arrays or {header: value} objects)")
+    p.add_argument("--spec", help="Alternative to --data")
+    p.add_argument("--spec-file", dest="spec_file", help="JSON file with rows (or pipe via stdin)")
+    p.add_argument("--dry-run", dest="dry_run", action="store_true")
+
+    # sheets restyle
+    p = sheets_sub.add_parser("restyle", help="Re-run the full design pass over an existing tab (types, formats, banding, widths)")
+    p.add_argument("spreadsheet_id")
+    p.add_argument("--sheet", help="Tab name (default: all tabs)")
+    p.add_argument("--theme", help="Theme name")
+    p.add_argument("--as-table", dest="as_table", action="store_true", help="Convert data range to a native Sheets table")
+    p.add_argument("--dry-run", dest="dry_run", action="store_true")
+
+    # sheets qa
+    p = sheets_sub.add_parser("qa", help="Export spreadsheet to PDF + per-page PNGs for visual QA")
+    p.add_argument("spreadsheet_id")
+    p.add_argument("--output-dir", dest="output_dir", help="Output directory (default ./sheet-qa)")
 
     # sheets analyze
     p = sheets_sub.add_parser("analyze", help="Analyze spreadsheet structure and data")
@@ -4837,7 +5186,7 @@ def build_parser():
     p.add_argument("new_name")
 
     # drive trash
-    p = drive_sub.add_parser("trash", help="Move a file to Drive trash")
+    p = drive_sub.add_parser("trash", help="Move a file to Google Drive trash")
     p.add_argument("file_id")
 
     # drive search
@@ -4851,12 +5200,27 @@ def build_parser():
     p = drive_sub.add_parser("download", help="Download a single file")
     p.add_argument("file_id")
     p.add_argument("--output", help="Output file path (default: media/<filename>)")
+    p.add_argument(
+        "--output-dir",
+        help="Directory to save into using the file's real name + extension (mutually exclusive with --output). Preferred when the caller doesn't know the mime up front.",
+    )
 
     # drive download-folder
     p = drive_sub.add_parser("download-folder", help="Download all files from a folder")
     p.add_argument("folder_id")
     p.add_argument("--output-dir", help="Output directory (default: media/drive-download/)")
     p.add_argument("--filter", choices=["video", "image", "all"], default="all", help="File type filter")
+    p.add_argument(
+        "--recursive",
+        action="store_true",
+        help="Recurse into subfolders. Files from nested folders are flattened into output_dir; filename collisions get a '__<parentName>' suffix.",
+    )
+    p.add_argument(
+        "--max-depth",
+        type=int,
+        default=5,
+        help="Max subfolder depth when --recursive (default: 5). Safety cap against cycles.",
+    )
 
     # --- GMAIL ---
     gmail_p = sub.add_parser("gmail", help="Gmail operations")
@@ -4890,11 +5254,6 @@ def build_parser():
     p = gmail_sub.add_parser("read", help="Read a single message")
     p.add_argument("--id", required=True, help="Message ID")
 
-    # gmail download-attachments
-    p = gmail_sub.add_parser("download-attachments", help="Download message attachments")
-    p.add_argument("--id", required=True, help="Message ID")
-    p.add_argument("--output-dir", help="Directory where attachments should be saved")
-
     # gmail labels
     gmail_sub.add_parser("labels", help="List all Gmail labels")
 
@@ -4918,7 +5277,6 @@ DISPATCH = {
     ("slides", "get"): cmd_slides_get,
     ("slides", "export"): cmd_slides_export,
     ("slides", "build-rich"): cmd_slides_build_rich,
-    ("slides", "build-html"): cmd_slides_build_html,
     ("slides", "qa"): cmd_slides_qa,
     ("docs", "create"): cmd_docs_create,
     ("docs", "get"): cmd_docs_get,
@@ -4934,6 +5292,7 @@ DISPATCH = {
     ("docs", "replace-text"): cmd_docs_replace_text,
     ("docs", "delete-range"): cmd_docs_delete_range,
     ("docs", "export"): cmd_docs_export,
+    ("docs", "add-tab"): cmd_docs_add_tab,
     ("docs", "build-rich"): cmd_docs_build_rich,
     ("docs", "build-rich-batch"): cmd_docs_build_rich_batch,
     ("sheets", "create"): cmd_sheets_create,
@@ -4943,11 +5302,17 @@ DISPATCH = {
     ("sheets", "format"): cmd_sheets_format,
     ("sheets", "add-chart"): cmd_sheets_add_chart,
     ("sheets", "add-tab"): cmd_sheets_add_tab,
+    ("sheets", "add-dated-tab"): cmd_sheets_add_dated_tab,
     ("sheets", "delete-tab"): cmd_sheets_delete_tab,
     ("sheets", "conditional-format"): cmd_sheets_conditional_format,
     ("sheets", "auto-resize"): cmd_sheets_auto_resize,
     ("sheets", "build-rich"): cmd_sheets_build_rich,
     ("sheets", "build-rich-batch"): cmd_sheets_build_rich_batch,
+    ("sheets", "build-native"): cmd_sheets_build_native,
+    ("sheets", "apply"): cmd_sheets_apply,
+    ("sheets", "append-rows"): cmd_sheets_append_rows,
+    ("sheets", "restyle"): cmd_sheets_restyle,
+    ("sheets", "qa"): cmd_sheets_qa,
     ("sheets", "analyze"): cmd_sheets_analyze,
     ("sheets", "query"): cmd_sheets_query,
     ("sheets", "download"): cmd_sheets_download,
@@ -4970,7 +5335,6 @@ DISPATCH = {
     ("gmail", "reply"): cmd_gmail_reply,
     ("gmail", "list"): cmd_gmail_list,
     ("gmail", "read"): cmd_gmail_read,
-    ("gmail", "download-attachments"): cmd_gmail_download_attachments,
     ("gmail", "labels"): cmd_gmail_labels,
     ("gmail", "mark-read"): cmd_gmail_mark_read,
     ("gmail", "mark-unread"): cmd_gmail_mark_unread,

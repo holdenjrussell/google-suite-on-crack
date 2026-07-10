@@ -1,23 +1,356 @@
 {
-  "sheets": [
+  "title": "QA Fixture \u2014 Ad Performance Command Center",
+  "theme": "midnight",
+  "tabs": [
     {
-      "name": "Summary",
-      "frozenRows": 1,
-      "tabColor": "2563EB",
-      "data": [
-        ["Metric", "Value", "Owner"],
-        ["Revenue", 42000, "Finance"],
-        ["Conversion Rate", 0.041, "Growth"],
-        ["Open Tasks", 7, "Operations"]
-      ],
-      "styles": [
+      "name": "Dashboard",
+      "hideGridlines": true,
+      "gridColumnWidthPx": 96,
+      "blocks": [
         {
-          "range": "B2:B2",
-          "numberFormat": "$#,##0"
+          "type": "titleBar",
+          "title": "Ad Performance Command Center",
+          "subtitle": "auto-date",
+          "widthCells": 12
         },
         {
-          "range": "B3:B3",
-          "numberFormat": "0.00%"
+          "type": "kpiRow",
+          "items": [
+            {
+              "label": "Total Spend",
+              "formula": "=SUBTOTAL(109,Campaigns!B2:B)",
+              "format": "currency0",
+              "delta": {
+                "formula": "=(SUBTOTAL(109,Campaigns!B2:B)-52000)/52000",
+                "goodIsUp": false
+              }
+            },
+            {
+              "label": "Total Revenue",
+              "formula": "=SUBTOTAL(109,Campaigns!C2:C)",
+              "format": "currency0",
+              "delta": {
+                "formula": "=(SUBTOTAL(109,Campaigns!C2:C)-98000)/98000",
+                "goodIsUp": true
+              }
+            },
+            {
+              "label": "Blended ROAS",
+              "formula": "=IFERROR(SUBTOTAL(109,Campaigns!C2:C)/SUBTOTAL(109,Campaigns!B2:B),0)",
+              "format": "ratio",
+              "delta": {
+                "formula": "=IFERROR(SUBTOTAL(109,Campaigns!C2:C)/SUBTOTAL(109,Campaigns!B2:B),0)-1.71",
+                "format": "deltaRatio"
+              }
+            },
+            {
+              "label": "Active Campaigns",
+              "formula": "=COUNTIF(Campaigns!F2:F,\"Scaling\")+COUNTIF(Campaigns!F2:F,\"Watch\")",
+              "format": "integer"
+            }
+          ]
+        },
+        {
+          "type": "chart",
+          "chart": "combo",
+          "title": "Weekly Spend vs Revenue",
+          "data": "Weekly!A1:C9",
+          "position": {
+            "cell": "A8",
+            "wCells": 6,
+            "hRows": 17
+          },
+          "series": [
+            {
+              "type": "column"
+            },
+            {
+              "type": "line"
+            }
+          ],
+          "yAxisTitle": "USD"
+        },
+        {
+          "type": "chart",
+          "chart": "donut",
+          "title": "Revenue Share by Product Line",
+          "data": "Weekly!E1:F5",
+          "position": {
+            "cell": "G8",
+            "wCells": 6,
+            "hRows": 17
+          }
+        },
+        {
+          "type": "text",
+          "text": "All figures are live formulas over the Campaigns and Weekly tabs \u2014 edits recalculate automatically.",
+          "widthCells": 12
+        }
+      ]
+    },
+    {
+      "name": "Campaigns",
+      "blocks": [
+        {
+          "type": "table",
+          "name": "Campaigns",
+          "native": true,
+          "columns": [
+            {
+              "header": "Campaign",
+              "type": "text"
+            },
+            {
+              "header": "Spend",
+              "type": "currency"
+            },
+            {
+              "header": "Revenue",
+              "type": "currency"
+            },
+            {
+              "header": "ROAS",
+              "type": "ratio",
+              "formula": "=IFERROR({col:Revenue}{row}/{col:Spend}{row},0)"
+            },
+            {
+              "header": "CTR",
+              "type": "percent"
+            },
+            {
+              "header": "Status",
+              "type": "dropdown",
+              "options": [
+                {
+                  "value": "Scaling",
+                  "color": "good"
+                },
+                {
+                  "value": "Watch",
+                  "color": "warn"
+                },
+                {
+                  "value": "Kill",
+                  "color": "bad"
+                }
+              ]
+            },
+            {
+              "header": "Launched",
+              "type": "date"
+            },
+            {
+              "header": "Verified",
+              "type": "checkbox"
+            },
+            {
+              "header": "Trend",
+              "type": "sparkline",
+              "formula": "=SPARKLINE(Weekly!B2:B9,{\"charttype\",\"line\";\"color\",\"#6366F1\";\"linewidth\",2})"
+            }
+          ],
+          "rows": [
+            [
+              "Prospecting \u2014 Broad \u2014 Video UGC Compilation With A Very Long Name",
+              18432.11,
+              41290.55,
+              null,
+              0.0231,
+              "Scaling",
+              "2026-05-14",
+              true,
+              null
+            ],
+            [
+              "Retargeting \u2014 14d ATC",
+              6210.4,
+              19875.2,
+              null,
+              0.0345,
+              "Scaling",
+              "2026-04-02",
+              true,
+              null
+            ],
+            [
+              "ASC \u2014 Evergreen",
+              21877.93,
+              38112.07,
+              null,
+              0.0198,
+              "Watch",
+              "2026-03-19",
+              false,
+              null
+            ],
+            [
+              "Prospecting \u2014 Interest Stack",
+              8443.27,
+              6320.19,
+              null,
+              0.0087,
+              "Kill",
+              "2026-06-08",
+              false,
+              null
+            ],
+            [
+              "Creator Whitelist \u2014 Batch 7",
+              3110.0,
+              "$9,944.88",
+              null,
+              "4.1%",
+              "Scaling",
+              "2026-06-25",
+              "yes",
+              null
+            ],
+            {
+              "Campaign": "Dict Row \u2014 object form",
+              "Spend": 500,
+              "Revenue": 1500,
+              "CTR": 0.02,
+              "Status": "Watch",
+              "Launched": "2026-07-01",
+              "Verified": false
+            }
+          ],
+          "totals": {
+            "label": "Portfolio",
+            "aggregates": {
+              "Spend": "SUM",
+              "Revenue": "SUM",
+              "ROAS": "FORMULA:=IFERROR(SUBTOTAL(109,{colrange:Revenue})/SUBTOTAL(109,{colrange:Spend}),0)",
+              "CTR": "AVERAGE"
+            }
+          },
+          "conditionalFormats": [
+            {
+              "columns": [
+                "ROAS"
+              ],
+              "preset": "goodBad",
+              "midpoint": 1.5
+            },
+            {
+              "columns": [
+                "Spend"
+              ],
+              "preset": "dataBar"
+            }
+          ]
+        }
+      ],
+      "filterViews": [
+        {
+          "name": "Kill list",
+          "range": "A1:I6",
+          "criteria": {
+            "Status": {
+              "condition": "TEXT_EQ",
+              "value": "Kill"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Weekly",
+      "blocks": [
+        {
+          "type": "table",
+          "name": "WeeklyTotals",
+          "native": false,
+          "columns": [
+            {
+              "header": "Week",
+              "type": "date"
+            },
+            {
+              "header": "Spend",
+              "type": "currency0"
+            },
+            {
+              "header": "Revenue",
+              "type": "currency0"
+            }
+          ],
+          "rows": [
+            [
+              "2026-05-18",
+              6200,
+              11800
+            ],
+            [
+              "2026-05-25",
+              7150,
+              12950
+            ],
+            [
+              "2026-06-01",
+              8033,
+              15020
+            ],
+            [
+              "2026-06-08",
+              7420,
+              13100
+            ],
+            [
+              "2026-06-15",
+              9105,
+              17240
+            ],
+            [
+              "2026-06-22",
+              8760,
+              16110
+            ],
+            [
+              "2026-06-29",
+              9950,
+              19890
+            ],
+            [
+              "2026-07-06",
+              10230,
+              20560
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "name": "ProductShare",
+          "native": true,
+          "startCell": "E1",
+          "columns": [
+            {
+              "header": "Product Line",
+              "type": "text"
+            },
+            {
+              "header": "Revenue",
+              "type": "currency0"
+            }
+          ],
+          "rows": [
+            [
+              "Sheets",
+              48210
+            ],
+            [
+              "Comforters",
+              31400
+            ],
+            [
+              "Pillows",
+              18775
+            ],
+            [
+              "Bundles",
+              28340
+            ]
+          ]
         }
       ]
     }

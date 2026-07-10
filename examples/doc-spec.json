@@ -1,42 +1,100 @@
 {
-  "theme": {
-    "dark": "1F2937",
-    "accent": "2563EB",
-    "accent2": "10B981",
-    "lightBg": "F8FAFC"
-  },
+  "theme": "midnight",
+  "header": "Company Confidential",
   "sections": [
     {
       "children": [
         {
           "type": "heading",
           "level": 1,
-          "text": "Operating Memo"
+          "text": "Q2 Creative Performance Report"
         },
         {
           "type": "subtitle",
-          "text": "Prepared for the leadership team"
+          "text": "Growth Team \u2014 July 2026"
         },
         {
-          "type": "accentBar",
-          "color": "2563EB"
+          "type": "accentBar"
         },
         {
-          "type": "paragraph",
-          "text": "This memo summarizes the decision, context, and next steps."
-        },
-        {
-          "type": "table",
-          "headers": ["Area", "Owner", "Status"],
-          "rows": [
-            ["Launch", "Team", "Ready"],
-            ["QA", "Operations", "In Progress"]
+          "type": "kpiRow",
+          "items": [
+            {
+              "value": "$212K",
+              "label": "Spend"
+            },
+            {
+              "value": "$348K",
+              "label": "Revenue"
+            },
+            {
+              "value": "1.64x",
+              "label": "ROAS"
+            },
+            {
+              "value": "2,984",
+              "label": "Orders"
+            }
           ]
         },
         {
+          "type": "heading",
+          "level": 2,
+          "text": "Executive Summary"
+        },
+        {
+          "type": "paragraph",
+          "text": "Q2 recovered decisively. The UGC compilation format unlocked scale in week 19 and carried the quarter, while whitelisting added 22% incremental reach at comparable efficiency."
+        },
+        {
           "type": "callout",
-          "title": "Decision",
-          "body": "Proceed with the next milestone after stakeholder review."
+          "title": "Key Insight",
+          "body": "Compilation-format creative rewrote our brief: every product line now leads with a 3-hook compilation before any polished brand cut."
+        },
+        {
+          "type": "heading",
+          "level": 2,
+          "text": "Winner Detail"
+        },
+        {
+          "type": "richTable",
+          "headers": [
+            "Creative",
+            "Spend",
+            "Revenue",
+            "ROAS"
+          ],
+          "rows": [
+            [
+              "UGC Compilation v3",
+              "$48,210",
+              "$91,600",
+              "1.90x"
+            ],
+            [
+              "Founder Story 60s",
+              "$31,400",
+              "$53,380",
+              "1.70x"
+            ],
+            [
+              "50% Off KH Static",
+              "$28,900",
+              "$46,240",
+              "1.60x"
+            ]
+          ],
+          "style": {
+            "zebra": true
+          }
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Compilation v4 ships next week",
+            "Six new whitelist creators onboarding",
+            "ES localization test briefed"
+          ]
         }
       ]
     }

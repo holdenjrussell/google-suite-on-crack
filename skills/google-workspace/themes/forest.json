@@ -1,0 +1,32 @@
+{
+  "name": "forest",
+  "fonts": {
+    "heading": "Lexend",
+    "body": "Open Sans"
+  },
+  "palette": {
+    "primary": "#14532D",
+    "accent": "#16A34A",
+    "accent2": "#65A30D",
+    "bg": "#FFFFFF",
+    "surface": "#F0FDF4",
+    "surface2": "#DCFCE7",
+    "text": "#14261B",
+    "muted": "#5B7266",
+    "border": "#BBF7D0",
+    "good": "#15803D",
+    "goodBg": "#DCFCE7",
+    "bad": "#B91C1C",
+    "badBg": "#FEE2E2",
+    "warn": "#A16207",
+    "warnBg": "#FEF9C3",
+    "chartSeries": [
+      "#16A34A",
+      "#65A30D",
+      "#0D9488",
+      "#CA8A04",
+      "#4F46E5",
+      "#DC2626"
+    ]
+  }
+}

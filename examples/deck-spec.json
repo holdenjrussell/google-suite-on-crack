@@ -1,59 +1,300 @@
 {
-  "theme": {
-    "dark": "1F2937",
-    "accent": "2563EB",
-    "accent2": "10B981",
-    "bg": "FFFFFF",
-    "headingFont": "Aptos Display",
-    "bodyFont": "Aptos"
-  },
+  "title": "Q2 Creative Performance Review",
+  "theme": "midnight",
   "slides": [
     {
       "layout": "title",
       "data": {
-        "title": "Quarterly Review",
-        "subtitle": "June 2026"
-      }
+        "title": "Q2 Creative Performance Review",
+        "subtitle": "Growth Team \u2014 July 2026",
+        "footer": "Confidential"
+      },
+      "notes": "Open with the quarter's headline: ROAS recovered above 1.5 in June."
     },
     {
-      "layout": "kpi",
+      "layout": "agenda",
       "data": {
-        "title": "Key Metrics",
-        "kpis": [
+        "title": "Agenda",
+        "items": [
           {
-            "value": "$42K",
-            "label": "Revenue",
-            "icon": "FaDollarSign"
+            "title": "Executive Summary",
+            "subtitle": "Quarter at a glance"
           },
           {
-            "value": "4.1%",
-            "label": "Conversion",
-            "icon": "FaChartLine"
+            "title": "Spend & Revenue Trend",
+            "subtitle": "Weekly trajectory"
           },
           {
-            "value": "7",
-            "label": "Open Tasks",
-            "icon": "FaCheckCircle"
+            "title": "Creative Winners",
+            "subtitle": "What scaled and why"
+          },
+          {
+            "title": "Losers & Kills",
+            "subtitle": "Where we cut"
+          },
+          {
+            "title": "Next Quarter Plan",
+            "subtitle": "Bets and budgets"
+          },
+          {
+            "title": "Asks",
+            "subtitle": "What we need"
           }
         ]
       }
     },
     {
-      "layout": "content",
+      "layout": "kpi",
       "data": {
-        "title": "Findings",
-        "bullets": [
-          "Retention improved over the prior period",
-          "Paid efficiency declined and needs owner review",
-          "Operations is ready for the next milestone"
+        "title": "Quarter at a Glance",
+        "kpis": [
+          {
+            "value": "$212K",
+            "label": "Total Spend",
+            "icon": "FaDollarSign",
+            "delta": "+18%"
+          },
+          {
+            "value": "$348K",
+            "label": "Revenue",
+            "icon": "FaChartLine",
+            "delta": "+31%"
+          },
+          {
+            "value": "1.64x",
+            "label": "Blended ROAS",
+            "icon": "FaBullseye",
+            "delta": "+0.16x"
+          },
+          {
+            "value": "2,984",
+            "label": "Orders",
+            "icon": "FaShoppingCart",
+            "delta": "+22%"
+          }
         ]
+      }
+    },
+    {
+      "layout": "chart",
+      "data": {
+        "title": "Weekly Spend vs Revenue",
+        "chartType": "column",
+        "categories": [
+          "W14",
+          "W15",
+          "W16",
+          "W17",
+          "W18",
+          "W19",
+          "W20",
+          "W21",
+          "W22",
+          "W23",
+          "W24",
+          "W25",
+          "W26"
+        ],
+        "series": [
+          {
+            "name": "Spend",
+            "values": [
+              14200,
+              15100,
+              15900,
+              16400,
+              15800,
+              16900,
+              17600,
+              18100,
+              17400,
+              18800,
+              19500,
+              20100,
+              21000
+            ]
+          },
+          {
+            "name": "Revenue",
+            "values": [
+              19100,
+              20500,
+              22800,
+              24100,
+              22400,
+              26300,
+              28900,
+              30800,
+              27600,
+              32400,
+              34100,
+              36500,
+              38200
+            ]
+          }
+        ],
+        "sideTitle": "What changed",
+        "bullets": [
+          "UGC compilation format unlocked scale in W19",
+          "Whitelisting added 22% incremental reach",
+          "Post-W22 dip was the site outage, not creative fatigue",
+          "June exit ROAS: 1.82x"
+        ],
+        "source": "Meta Ads Manager, Apr 1 \u2013 Jun 30"
+      }
+    },
+    {
+      "layout": "section",
+      "data": {
+        "title": "Creative Winners",
+        "subtitle": "The formats that carried the quarter"
+      }
+    },
+    {
+      "layout": "card-grid",
+      "data": {
+        "title": "Top Formats",
+        "cards": [
+          {
+            "title": "UGC Compilation",
+            "body": "1.9x ROAS at $48K spend. Hook rate 4.1%.",
+            "icon": "FaTrophy"
+          },
+          {
+            "title": "Founder Story",
+            "body": "1.7x ROAS, best AOV ($128). Strong with 45+.",
+            "icon": "FaLightbulb"
+          },
+          {
+            "title": "50% Off Static",
+            "body": "1.6x ROAS, cheapest CPA at $61.",
+            "icon": "FaChartBar"
+          },
+          {
+            "title": "Creator Whitelist",
+            "body": "1.5x ROAS but fastest ramp \u2014 0 to $2K/day in 6 days.",
+            "icon": "FaRocket"
+          }
+        ]
+      }
+    },
+    {
+      "layout": "table",
+      "data": {
+        "title": "Winner Detail",
+        "headers": [
+          "Creative",
+          "Spend",
+          "Revenue",
+          "ROAS",
+          "CPA"
+        ],
+        "rows": [
+          [
+            "UGC Compilation v3",
+            "$48,210",
+            "$91,600",
+            "1.90x",
+            "$63"
+          ],
+          [
+            "Founder Story 60s",
+            "$31,400",
+            "$53,380",
+            "1.70x",
+            "$71"
+          ],
+          [
+            "50% Off KH Static",
+            "$28,900",
+            "$46,240",
+            "1.60x",
+            "$61"
+          ],
+          [
+            "Whitelist \u2014 Batch 7",
+            "$22,100",
+            "$33,150",
+            "1.50x",
+            "$77"
+          ]
+        ],
+        "takeaway": "UGC Compilation v3 wins on both efficiency and scale \u2014 its 1.90x ROAS at the highest spend level is the quarter\u2019s standout."
+      }
+    },
+    {
+      "layout": "quote",
+      "data": {
+        "quote": "The compilation format didn't just win the quarter \u2014 it rewrote our creative brief for every product line.",
+        "attribution": "Weekly growth sync",
+        "role": "June 24"
+      }
+    },
+    {
+      "layout": "priority-list",
+      "data": {
+        "title": "Q3 Creative Pipeline",
+        "groups": [
+          {
+            "label": "P1 Ship Now",
+            "items": [
+              "Compilation v4 with new hooks",
+              "Founder story cutdowns (15s, 30s)",
+              "Whitelist batch 8 onboarding"
+            ]
+          },
+          {
+            "label": "P2 This Month",
+            "items": [
+              "Seasonal bundle statics",
+              "Comparison-frame videos"
+            ]
+          },
+          {
+            "label": "P3 Test",
+            "items": [
+              "AI-localized ES variants",
+              "Long-form landing video"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "layout": "action-table",
+      "data": {
+        "title": "Asks & Owners",
+        "headers": [
+          "Action",
+          "Owner",
+          "When"
+        ],
+        "rows": [
+          [
+            "Approve $60K June carryover into compilation scaling",
+            "Alex",
+            "This week"
+          ],
+          [
+            "Sign 6 new creators for whitelist batch 8",
+            "Sam",
+            "Jul 18"
+          ],
+          [
+            "Brief ES localization test",
+            "Riley",
+            "Jul 25"
+          ]
+        ],
+        "takeaway": "The $60K carryover approval unlocks everything else on this list."
       }
     },
     {
       "layout": "closing",
       "data": {
-        "title": "Next Steps",
-        "subtitle": "Review owners and deadlines"
+        "title": "Scale What Works.",
+        "subtitle": "growth@brand.com",
+        "footer": "Q2 Review \u2014 July 2026"
       }
     }
   ]

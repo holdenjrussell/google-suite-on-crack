@@ -24,10 +24,10 @@ const ReactDOMServer = require("react-dom/server");
 const sharp = require("sharp");
 const PptxGenJS = require("pptxgenjs");
 
-// ── Slide geometry (13.333" x 7.5" widescreen) ───────────────────────
-const SLIDE_W = 13.333; // inches, pptxgenjs LAYOUT_WIDE
-const SLIDE_H = 7.5;    // inches
-const MARGIN  = 0.5;    // inches
+// ── Slide geometry (10" x 7.5" widescreen) ──────────────────────────
+const SLIDE_W = 13.3; // inches — MUST match pptx.layout LAYOUT_WIDE (13.3 x 7.5)
+const SLIDE_H = 7.5;  // inches
+const MARGIN  = 0.6;  // inches
 const CONTENT_W = SLIDE_W - 2 * MARGIN;
 
 // ── Shadow factory (NEVER reuse shadow objects -- pptxgenjs mutates) ─
@@ -78,57 +78,171 @@ function contrastColor(bg) {
   return luminance(bg) > 0.35 ? "1A1A2E" : "FFFFFF";
 }
 
-// ── Default theme ─────────────────────────────────────────────────────
-const DEFAULT_COLORS = {
-  dark:      "1A1A2E",
-  accent:    "E94560",
-  white:     "FFFFFF",
-  offWhite:  "F8F9FA",
-  lightGray: "E8E8EC",
-  medGray:   "6C757D",
-  green:     "2ECC71",
-  yellow:    "F39C12",
-  red:       "E74C3C",
-  teal:      "0F9B8E",
-  gold:      "F7C948",
-  cardBg:    "FFFFFF",
-  textDark:  "1A1A2E",
-  textMed:   "4A4A6A",
-  textLight: "8E8EA0",
+// ── Theme system ──────────────────────────────────────────────────────
+// Named palettes shared with the Sheets/Docs builders (themes/*.json).
+// All fonts must exist in Google's font set so pptx→Slides conversion
+// never silently substitutes. BANNED: Calibri, Aptos, Segoe UI.
+const NAMED_PALETTES = {
+  midnight: {
+    primary: "0F172A", accent: "6366F1", accent2: "22D3EE",
+    bg: "FFFFFF", surface: "F3F4F8", surface2: "E5E7F0",
+    text: "111827", muted: "6B7280", border: "D1D5DB",
+    good: "047857", bad: "BE123C", warn: "B45309",
+    chartSeries: ["6366F1", "0891B2", "A78BFA", "F59E0B", "34D399", "FB7185"],
+    headingFont: "Montserrat", bodyFont: "Inter",
+  },
+  clean: {
+    primary: "1E3A5F", accent: "2563EB", accent2: "0EA5E9",
+    bg: "FFFFFF", surface: "F1F5F9", surface2: "E2E8F0",
+    text: "0F172A", muted: "64748B", border: "CBD5E1",
+    good: "15803D", bad: "B91C1C", warn: "B45309",
+    chartSeries: ["2563EB", "0EA5E9", "8B5CF6", "F59E0B", "10B981", "EF4444"],
+    headingFont: "Montserrat", bodyFont: "Inter",
+  },
+  boardroom: {
+    primary: "1C1917", accent: "B45309", accent2: "A16207",
+    bg: "FFFFFF", surface: "FAFAF9", surface2: "F5F5F4",
+    text: "1C1917", muted: "78716C", border: "D6D3D1",
+    good: "166534", bad: "991B1B", warn: "92400E",
+    chartSeries: ["B45309", "1C1917", "A16207", "57534E", "166534", "991B1B"],
+    headingFont: "Playfair Display", bodyFont: "Source Sans Pro",
+  },
+  forest: {
+    primary: "14532D", accent: "16A34A", accent2: "65A30D",
+    bg: "FFFFFF", surface: "F0FDF4", surface2: "DCFCE7",
+    text: "14261B", muted: "5B7266", border: "BBF7D0",
+    good: "15803D", bad: "B91C1C", warn: "A16207",
+    chartSeries: ["16A34A", "65A30D", "0D9488", "CA8A04", "4F46E5", "DC2626"],
+    headingFont: "Lexend", bodyFont: "Open Sans",
+  },
+  ember: {
+    primary: "7C2D12", accent: "EA580C", accent2: "F97316",
+    bg: "FFFFFF", surface: "FFF7ED", surface2: "FFEDD5",
+    text: "1C1917", muted: "78716C", border: "FED7AA",
+    good: "15803D", bad: "B91C1C", warn: "B45309",
+    chartSeries: ["EA580C", "7C2D12", "F59E0B", "0D9488", "4F46E5", "DC2626"],
+    headingFont: "Montserrat", bodyFont: "Roboto",
+  },
 };
 
+// Fonts that do NOT exist in Google Slides — conversion silently substitutes them.
+const FONT_REPLACEMENTS = {
+  "calibri": "Inter", "aptos": "Inter", "aptos display": "Montserrat",
+  "segoe ui": "Inter", "helvetica neue": "Inter", "san francisco": "Inter",
+};
+
+function safeFont(name, fallback) {
+  if (!name) return fallback;
+  const repl = FONT_REPLACEMENTS[String(name).trim().toLowerCase()];
+  if (repl) {
+    process.stderr.write(`WARNING: font "${name}" is not available in Google Slides; using "${repl}"\n`);
+    return repl;
+  }
+  return name;
+}
+
+function loadSharedPalette(name) {
+  // themes/*.json live at the skill root, shared with the Sheets builder
+  try {
+    const p = path.join(__dirname, "..", "..", "themes", `${name}.json`);
+    if (fs.existsSync(p)) {
+      const t = JSON.parse(fs.readFileSync(p, "utf8"));
+      const pal = t.palette || {};
+      const flat = {};
+      for (const [k, v] of Object.entries(pal)) {
+        flat[k] = Array.isArray(v) ? v.map(clean) : clean(String(v));
+      }
+      if (t.fonts) {
+        flat.headingFont = t.fonts.heading;
+        flat.bodyFont = t.fonts.body;
+      }
+      return flat;
+    }
+  } catch (e) { /* fall through to built-ins */ }
+  return null;
+}
+
+function paletteToColors(p) {
+  // Map semantic palette onto the legacy color keys every layout uses.
+  return {
+    dark:      p.primary,
+    accent:    p.accent,
+    white:     p.bg,
+    offWhite:  p.surface,
+    lightGray: p.surface2 || p.border,
+    medGray:   p.muted,
+    green:     p.good,
+    yellow:    p.warn,
+    red:       p.bad,
+    teal:      p.accent2,
+    gold:      p.warn,
+    cardBg:    p.bg,
+    textDark:  p.text,
+    textMed:   p.muted,
+    textLight: p.muted,
+    surface:   p.surface,
+    surface2:  p.surface2 || p.border,
+    border:    p.border || p.surface2,
+  };
+}
+
+const DEFAULT_PALETTE = NAMED_PALETTES.midnight;
+const DEFAULT_COLORS = paletteToColors(DEFAULT_PALETTE);
+
 function buildTheme(spec) {
-  // Accept both nested format (spec.theme.colors.accent) and flat format (spec.theme.accent).
-  // Flat format is what agents actually send: {"theme": {"primary": "1A1A2E", "accent": "E94560"}}
+  // spec.theme may be: a named string ("midnight"), an object with a base
+  // name + overrides, a nested {colors:{...}} object, or a flat color map.
+  let base = DEFAULT_PALETTE;
   let raw = {};
-  if (spec.theme && spec.theme.colors && Object.keys(spec.theme.colors).length > 0) {
-    raw = spec.theme.colors;
-  } else if (spec.theme) {
-    // Flat format -- treat spec.theme itself as the color source, skipping non-color keys
-    const nonColorKeys = new Set(["headingFont", "bodyFont", "name", "fonts", "typography", "spacing"]);
-    for (const key of Object.keys(spec.theme)) {
-      if (!nonColorKeys.has(key)) raw[key] = spec.theme[key];
+  const t = spec.theme;
+
+  if (typeof t === "string") {
+    base = loadSharedPalette(t) || NAMED_PALETTES[t.toLowerCase()] || DEFAULT_PALETTE;
+  } else if (t) {
+    if (t.name) {
+      base = loadSharedPalette(t.name) || NAMED_PALETTES[String(t.name).toLowerCase()] || DEFAULT_PALETTE;
+    }
+    if (t.colors && Object.keys(t.colors).length > 0) {
+      raw = t.colors;
+    } else {
+      const nonColorKeys = new Set(["headingFont", "bodyFont", "name", "fonts", "typography", "spacing", "chartSeries"]);
+      for (const key of Object.keys(t)) {
+        if (!nonColorKeys.has(key)) raw[key] = t[key];
+      }
     }
   }
 
-  // Alias mapping: agents use primary/bg/background; DEFAULT_COLORS uses dark/white
-  const aliases = { primary: "dark", bg: "white", background: "white" };
-  for (const [alias, canonical] of Object.entries(aliases)) {
-    if (raw[alias] && !raw[canonical]) raw[canonical] = raw[alias];
+  const semantic = { ...base };
+  // Alias mapping: legacy flat specs use dark/white/bg/background/primary
+  const aliases = {
+    dark: "primary", white: "bg", background: "bg", bg: "bg",
+    offWhite: "surface", lightGray: "surface2", medGray: "muted",
+    green: "good", yellow: "warn", red: "bad", teal: "accent2",
+    textDark: "text", textMed: "muted", textLight: "muted",
+  };
+  for (const [key, val] of Object.entries(raw)) {
+    const canonical = aliases[key] || key;
+    semantic[canonical] = Array.isArray(val) ? val.map(clean) : clean(String(val));
   }
 
-  const c = {};
-  for (const key of Object.keys(DEFAULT_COLORS)) {
-    c[key] = clean(raw[key] || DEFAULT_COLORS[key]);
-  }
-  // Allow any extra color keys
+  const c = paletteToColors(semantic);
+  // Preserve any extra custom color keys verbatim
   for (const key of Object.keys(raw)) {
-    if (!c[key]) c[key] = clean(raw[key]);
+    if (!c[key] && !Array.isArray(raw[key])) c[key] = clean(String(raw[key]));
   }
+
+  const headingFont = safeFont(
+    (t && (t.headingFont || (t.fonts && t.fonts.heading))) || semantic.headingFont,
+    "Montserrat");
+  const bodyFont = safeFont(
+    (t && (t.bodyFont || (t.fonts && t.fonts.body))) || semantic.bodyFont,
+    "Inter");
+
   return {
     colors: c,
-    headingFont: (spec.theme && spec.theme.headingFont) ? spec.theme.headingFont : "Trebuchet MS",
-    bodyFont:    (spec.theme && spec.theme.bodyFont)    ? spec.theme.bodyFont    : "Calibri",
+    chartSeries: (raw.chartSeries || semantic.chartSeries || DEFAULT_PALETTE.chartSeries).map(clean),
+    headingFont,
+    bodyFont,
   };
 }
 
@@ -244,11 +358,14 @@ function addKpiCard(slide, theme, kpi, x, y, w, h) {
 
   // Value (leave room on right if icon is present)
   const valueW = hasIcon ? w - 2 * pad - iconSize - 0.06 : w - 2 * pad;
+  // Scale type to card size so tall dashboard cards don't look empty
+  const valueFontSize = Math.min(30, Math.max(18, w * 9 * (h >= 2 ? 1.15 : 1)));
+  const labelFontSize = Math.min(11, Math.max(8, w * 3.2));
   slide.addText(kpi.value || "-", {
     x: x + pad, y: y + pad,
     w: valueW, h: h * 0.48,
     fontFace: theme.headingFont,
-    fontSize: 20,
+    fontSize: valueFontSize,
     bold: true,
     color: textColor,
     valign: "bottom",
@@ -258,7 +375,7 @@ function addKpiCard(slide, theme, kpi, x, y, w, h) {
     x: x + pad, y: y + h * 0.52,
     w: w - 2 * pad, h: h * 0.25,
     fontFace: theme.headingFont,
-    fontSize: 8,
+    fontSize: labelFontSize,
     bold: true,
     color: subColor,
     charSpacing: 1,
@@ -275,14 +392,17 @@ function addKpiCard(slide, theme, kpi, x, y, w, h) {
       valign: "top",
     });
   }
-  if (kpi.change) {
-    const isPos = String(kpi.change).startsWith("+");
-    const changeColor = isPos ? theme.colors.green : theme.colors.red;
-    slide.addText(kpi.change, {
-      x: x + w - pad - 0.6, y: y + h - pad - 0.25,
-      w: 0.6, h: 0.25,
+  const change = kpi.change || kpi.delta;  // spec docs say "delta"; accept both
+  if (change) {
+    const isPos = String(change).startsWith("+");
+    const goodIsUp = kpi.goodIsUp !== false;
+    const changeColor = (isPos === goodIsUp) ? theme.colors.green : theme.colors.red;
+    const arrow = isPos ? "▲ " : (String(change).startsWith("-") ? "▼ " : "");
+    slide.addText(arrow + String(change).replace(/^[+-]/, ""), {
+      x: x + w - pad - 0.9, y: y + h - pad - 0.28,
+      w: 0.9, h: 0.28,
       fontFace: theme.bodyFont,
-      fontSize: 9,
+      fontSize: 10,
       bold: true,
       color: changeColor,
       align: "right",
@@ -338,23 +458,32 @@ async function addAlertBar(slide, theme, alert, x, y, w) {
 
 // ── Insight box ───────────────────────────────────────────────────────
 function addInsightBox(slide, theme, insight, x, y, w) {
+  if (typeof insight === "string") insight = { text: insight };
   slide.addShape("rect", {
-    x, y, w, h: 0.52,
+    x, y, w, h: 0.62,
     fill: { color: theme.colors.offWhite },
-    line: { color: theme.colors.lightGray, width: 1 },
+    line: { type: "none" },
+  });
+  slide.addShape("rect", {
+    x, y, w: 0.05, h: 0.62,
+    fill: { color: theme.colors.accent }, line: { type: "none" },
   });
   const label = (insight.label || "KEY INSIGHT").toUpperCase();
   slide.addText([
-    { text: label + "  ", options: { bold: true, color: theme.colors.accent, fontSize: 8, charSpacing: 1.5, fontFace: theme.headingFont } },
-    { text: insight.text || "", options: { color: theme.colors.textDark, fontSize: 9, fontFace: theme.bodyFont } },
+    { text: label + "   ", options: { bold: true, color: theme.colors.accent, fontSize: 10, charSpacing: 1.5, fontFace: theme.headingFont } },
+    { text: insight.text || "", options: { color: theme.colors.textDark, fontSize: 11.5, fontFace: theme.bodyFont } },
   ], {
-    x: x + 0.15, y, w: w - 0.3, h: 0.52,
+    x: x + 0.22, y, w: w - 0.44, h: 0.62,
     valign: "middle",
     margin: 0,
   });
 }
 
 // ── Rich table ────────────────────────────────────────────────────────
+function tableCellNumeric(val) {
+  return /^[+\-]?[$€£]?\s?\d[\d,]*(\.\d+)?\s?(%|x|X|K|M|B)?$/.test(String(val).trim());
+}
+
 function addRichTable(slide, theme, headers, rows, colWidths, x, y, opts) {
   opts = opts || {};
   const headerBg    = clean(opts.headerBg || theme.colors.dark);
@@ -362,22 +491,28 @@ function addRichTable(slide, theme, headers, rows, colWidths, x, y, opts) {
   const altRow      = opts.altRow !== false;
   const altColor    = opts.altColor || "F4F5F8";
   const borderColor = opts.borderColor || theme.colors.lightGray;
-  const fontSize    = opts.fontSize || 8.5;
+  const fontSize    = opts.fontSize || 12;
+  // Column alignment from first data row: numbers right, text left
+  const firstCells = rows.length ? (Array.isArray(rows[0]) ? rows[0] : (rows[0].cells || [])) : [];
+  const colAlign = headers.map((h, i) =>
+    i === 0 ? "left" : (tableCellNumeric(firstCells[i]) ? "right" : "left"));
 
   // Build table rows
   const tableRows = [];
 
   // Header row
-  const hRow = headers.map((h) => ({
+  const hRow = headers.map((h, i) => ({
     text: String(h).toUpperCase(),
     options: {
       bold: true,
       color: headerText,
       fontFace: theme.headingFont,
-      fontSize: fontSize,
-      align: "center",
+      fontSize: fontSize - 1.5,
+      charSpacing: 1,
+      align: colAlign[i],
       valign: "middle",
       fill: { color: headerBg },
+      margin: [8, 12, 8, 12],
       border: [
         { pt: 0, color: headerBg },
         { pt: 0, color: headerBg },
@@ -418,7 +553,7 @@ function addRichTable(slide, theme, headers, rows, colWidths, x, y, opts) {
           fontFace: cidx === 0 ? theme.headingFont : theme.bodyFont,
           fontSize: fontSize,
           bold: cidx === 0 || cellBold,
-          align: cidx === 0 ? "left" : "center",
+          align: colAlign[cidx] || (tableCellNumeric(cell) ? "right" : "left"),
           valign: "middle",
           fill: { color: cellBg },
           border: [
@@ -427,7 +562,7 @@ function addRichTable(slide, theme, headers, rows, colWidths, x, y, opts) {
             { pt: 0.5, color: borderColor },
             { pt: 0, color: rowBg },
           ],
-          margin: [4, 6, 4, 6],
+          margin: [8, 12, 8, 12],
         },
       };
     });
@@ -435,14 +570,15 @@ function addRichTable(slide, theme, headers, rows, colWidths, x, y, opts) {
   });
 
   const totalW = colWidths ? colWidths.reduce((a, b) => a + b, 0) : CONTENT_W;
-  const totalH = 0.32 * (rows.length + 1);
+  const rowH = opts.rowH || 0.5;
+  const totalH = rowH * (rows.length + 1);
 
   const tableOpts = {
     x: x !== undefined ? x : MARGIN,
     y: y !== undefined ? y : 0.65,
     w: totalW,
     h: Math.min(totalH, SLIDE_H - (y || 0.65) - 0.15),
-    rowH: 0.32,
+    rowH: rowH,
   };
   if (colWidths && colWidths.length === (headers.length || tableRows[0].length)) {
     tableOpts.colW = colWidths;
@@ -503,9 +639,9 @@ async function buildTitleSlide(pptx, slide, theme, data) {
   // Main title
   const title = data.title || "";
   slide.addText(title, {
-    x: MARGIN, y: 1.6, w: CONTENT_W, h: 2.2,
+    x: MARGIN, y: 2.0, w: CONTENT_W, h: 1.7,
     fontFace: theme.headingFont,
-    fontSize: 36,
+    fontSize: 40,
     bold: true,
     color: "FFFFFF",
     align: "center",
@@ -516,9 +652,9 @@ async function buildTitleSlide(pptx, slide, theme, data) {
   // Subtitle
   if (data.subtitle) {
     slide.addText(data.subtitle, {
-      x: MARGIN, y: 3.9, w: CONTENT_W, h: 0.4,
+      x: MARGIN, y: 3.8, w: CONTENT_W, h: 0.4,
       fontFace: theme.bodyFont,
-      fontSize: 12,
+      fontSize: 13,
       color: "AAAACC",
       align: "center",
     });
@@ -526,7 +662,7 @@ async function buildTitleSlide(pptx, slide, theme, data) {
 
   // Horizontal rule
   slide.addShape("rect", {
-    x: SLIDE_W / 2 - 1.2, y: 4.4, w: 2.4, h: 0.03,
+    x: SLIDE_W / 2 - 1.2, y: 4.32, w: 2.4, h: 0.03,
     fill: { color: theme.colors.accent },
   });
 
@@ -543,6 +679,14 @@ async function buildTitleSlide(pptx, slide, theme, data) {
 }
 
 async function buildSectionSlide(pptx, slide, theme, data) {
+  // Oversized index number (e.g. "02") when provided
+  if (data.number || data.index) {
+    slide.addText(String(data.number || data.index).padStart(2, "0"), {
+      x: MARGIN, y: 0.7, w: 2.4, h: 1.6,
+      fontFace: theme.headingFont, fontSize: 80, bold: true,
+      color: theme.colors.accent, transparency: 40,
+    });
+  }
   setBg(slide, theme.colors.dark);
   addAccentBar(slide, theme, "bottom");
 
@@ -583,13 +727,17 @@ async function buildKpiSlide(pptx, slide, theme, data) {
     yOffset += 0.48;
   }
 
-  // KPI cards
+  // KPI cards — when the slide is only KPIs, use tall cards vertically centered
   const kpis = data.kpis || [];
   if (kpis.length > 0) {
     const n = Math.min(kpis.length, 5);
-    const gap = 0.12;
+    const gap = 0.25;
+    const kpisOnly = !data.alert && !data.insight && !data.body;
     const cardW = (CONTENT_W - gap * (n - 1)) / n;
-    const cardH = 1.3;
+    const cardH = kpisOnly ? 2.3 : 1.5;
+    if (kpisOnly) {
+      yOffset = (SLIDE_H - cardH) / 2 - 0.15;
+    }
     const kpiPromises = [];
     for (let i = 0; i < n; i++) {
       kpiPromises.push(addKpiCard(slide, theme, kpis[i], MARGIN + i * (cardW + gap), yOffset, cardW, cardH));
@@ -752,12 +900,20 @@ async function buildTableSlide(pptx, slide, theme, data) {
   const rows = data.rows || [];
   const colWidths = data.colWidths || null;
 
-  addRichTable(slide, theme, headers, rows, colWidths, MARGIN, 0.68, { headerBg: theme.colors.dark });
+  const tableY = 1.2;
+  addRichTable(slide, theme, headers, rows, colWidths, MARGIN, tableY, { headerBg: theme.colors.dark });
+
+  // Takeaway band: turn rows into a decision
+  const takeaway = data.takeaway || data.insight;
+  if (takeaway) {
+    const bandY = Math.min(SLIDE_H - 1.0, tableY + 0.5 * (rows.length + 1) + 0.35);
+    addInsightBox(slide, theme, takeaway, MARGIN, bandY, hasChart ? tableW : CONTENT_W);
+  }
 
   if (hasChart) {
     const chartX = MARGIN + tableW + 0.2;
     const chartW = CONTENT_W - tableW - 0.2;
-    addMiniChart(slide, data.chart, chartX, 0.68, chartW, SLIDE_H - 0.9, theme);
+    addMiniChart(slide, data.chart, chartX, tableY, chartW, SLIDE_H - tableY - 0.4, theme);
   }
 }
 
@@ -788,7 +944,7 @@ async function buildDarkTableSlide(pptx, slide, theme, data) {
   const colWidths = data.colWidths || null;
 
   addRichTable(slide, theme, headers, rows, colWidths, MARGIN, 0.72, {
-    headerBg: theme.colors.accent,
+    headerBg: theme.colors.dark,
     altColor: "232340",
     textColor: "DDDDEE",
     borderColor: "333355",
@@ -831,19 +987,28 @@ async function buildCardGridSlide(pptx, slide, theme, data) {
   const n = cards.length;
   if (!n) return;
 
-  const cols = n <= 2 ? n : Math.min(n, 3);
+  const cols = n <= 2 ? n : (n === 4 ? 2 : Math.min(n, 3));
   const rows = Math.ceil(n / cols);
-  const gap = 0.18;
+  const gap = 0.25;
   const cardW = (CONTENT_W - gap * (cols - 1)) / cols;
-  const cardH = (SLIDE_H - 0.78 - 0.15 - gap * (rows - 1)) / rows;
+  const cardH = Math.min(2.5, (SLIDE_H - 0.78 - 0.15 - gap * (rows - 1)) / rows);
+  const gridH = rows * cardH + (rows - 1) * gap;
+  const gridTop = Math.max(0.72, 0.72 + (SLIDE_H - 0.87 - gridH) / 2);
 
   const promises = [];
   for (let i = 0; i < n; i++) {
-    const card = cards[i];
+    const raw = cards[i];
+    // Canonicalize the two vocabularies in the wild: docs say {title, body},
+    // older specs used {name, metrics, rates, insight}. Accept both.
+    const card = Object.assign({}, raw, {
+      name: raw.name || raw.title || "",
+      metrics: raw.metrics || raw.body || "",
+      rates: raw.rates || raw.sub || "",
+    });
     const col = i % cols;
     const row = Math.floor(i / cols);
     const cx = MARGIN + col * (cardW + gap);
-    const cy = 0.72 + row * (cardH + gap);
+    const cy = gridTop + row * (cardH + gap);
     const accentColor = clean(card.accentColor || theme.colors.accent);
 
     slide.addShape("roundRect", {
@@ -859,19 +1024,19 @@ async function buildCardGridSlide(pptx, slide, theme, data) {
       fill: { color: accentColor },
     });
 
-    const innerX = cx + 0.15;
-    const innerW = cardW - 0.22;
-    let ty = cy + 0.12;
+    const innerX = cx + 0.22;
+    const innerW = cardW - 0.34;
+    let ty = cy + 0.18;
 
     // Card name
     slide.addText(card.name || "", {
-      x: innerX, y: ty, w: innerW, h: 0.28,
+      x: innerX, y: ty, w: innerW - 0.35, h: 0.36,
       fontFace: theme.headingFont,
-      fontSize: 10,
+      fontSize: 13.5,
       bold: true,
       color: theme.colors.textDark,
     });
-    ty += 0.28;
+    ty += 0.42;
 
     // Icon
     if (card.icon) {
@@ -884,22 +1049,23 @@ async function buildCardGridSlide(pptx, slide, theme, data) {
 
     if (card.metrics) {
       slide.addText(card.metrics, {
-        x: innerX, y: ty, w: innerW, h: 0.22,
+        x: innerX, y: ty, w: innerW, h: 0.75,
         fontFace: theme.bodyFont,
-        fontSize: 8.5,
+        fontSize: 11,
         color: theme.colors.textMed,
+        valign: "top",
       });
-      ty += 0.23;
+      ty += 0.78;
     }
 
     if (card.rates) {
       slide.addText(card.rates, {
-        x: innerX, y: ty, w: innerW, h: 0.22,
+        x: innerX, y: ty, w: innerW, h: 0.3,
         fontFace: theme.bodyFont,
-        fontSize: 8,
+        fontSize: 9.5,
         color: theme.colors.textLight,
       });
-      ty += 0.23;
+      ty += 0.32;
     }
 
     // Optional thumbnail image at bottom of card
@@ -951,7 +1117,7 @@ async function buildTwoBoxSlide(pptx, slide, theme, data) {
   }
 
   // Two boxes side by side
-  const boxes = data.boxes || [];
+  const boxes = data.boxes || ((data.left || data.right) ? [data.left || {}, data.right || {}] : []);
   const n = Math.min(boxes.length, 3);
   if (!n) return;
 
@@ -1030,7 +1196,7 @@ async function buildNumberedCardsSlide(pptx, slide, theme, data) {
     });
   }
 
-  const items = data.items || [];
+  const items = data.items || data.cards || [];
   const n = items.length;
   if (!n) return;
 
@@ -1112,55 +1278,69 @@ async function buildPriorityListSlide(pptx, slide, theme, data) {
 
   await addSlideHeader(slide, theme, data.title || "", data.icon, data.iconColor);
 
-  const sections = data.sections || [];
+  // Docs say "groups"; older specs used "sections". Accept both.
+  const sections = data.sections || data.groups || [];
   const n = sections.length;
   if (!n) return;
 
-  const gap = 0.2;
-  const startY = 0.72;
-  const availH = SLIDE_H - startY - (data.footer ? 0.45 : 0.2);
+  const gap = 0.3;
+  const startY = 1.35;
+  // Box height follows content — no full-slide voids
+  const maxItems = Math.max.apply(null, sections.map((s) => (s.items || []).length));
+  const itemH = 0.46;
+  const availH = Math.min(SLIDE_H - startY - (data.footer ? 0.55 : 0.35),
+                          0.75 + maxItems * itemH + 0.2);
   const secW = (CONTENT_W - gap * (n - 1)) / n;
+  // Priority color ramp: P1 accent, P2 warn, P3+ muted
+  const ramp = [theme.colors.accent, theme.colors.yellow, theme.colors.medGray,
+                theme.colors.teal, theme.colors.green];
 
   for (let i = 0; i < sections.length; i++) {
     const sec = sections[i];
     const sx = MARGIN + i * (secW + gap);
     const bgColor = clean(sec.color || theme.colors.offWhite);
-    const labelColor = clean(sec.labelColor || theme.colors.textDark);
+    const labelColor = clean(sec.labelColor || ramp[i % ramp.length]);
 
     slide.addShape("roundRect", {
       x: sx, y: startY, w: secW, h: availH,
       rectRadius: 0.06,
       fill: { color: bgColor },
-      line: { color: labelColor, width: 1 },
+      line: { type: "none" },
+      shadow: makeLightShadow(),
+    });
+    // Colored top strip keyed to priority
+    slide.addShape("rect", {
+      x: sx, y: startY, w: secW, h: 0.07,
+      fill: { color: labelColor }, line: { type: "none" },
     });
 
     slide.addText((sec.label || "").toUpperCase(), {
-      x: sx + 0.12, y: startY + 0.1, w: secW - 0.24, h: 0.28,
+      x: sx + 0.22, y: startY + 0.2, w: secW - 0.44, h: 0.34,
       fontFace: theme.headingFont,
-      fontSize: 8.5,
+      fontSize: 11.5,
       bold: true,
       color: labelColor,
-      charSpacing: 1,
+      charSpacing: 1.5,
     });
 
     const items = sec.items || [];
-    let ty = startY + 0.46;
+    let ty = startY + 0.68;
     const startNum = sec.startNum || 1;
 
     for (let j = 0; j < items.length; j++) {
       const numLabel = sec.numbered ? String(startNum + j) + ".  " : "";
-      const remaining = availH - (ty - startY) - 0.1;
-      if (remaining < 0.22) break;
+      const remaining = availH - (ty - startY) - 0.12;
+      if (remaining < 0.3) break;
 
       slide.addText(numLabel + String(items[j]), {
-        x: sx + 0.15, y: ty, w: secW - 0.28, h: Math.min(0.36, remaining),
+        x: sx + 0.22, y: ty, w: secW - 0.44, h: Math.min(itemH, remaining),
         fontFace: theme.bodyFont,
-        fontSize: 8.5,
+        fontSize: 11.5,
         color: theme.colors.textDark,
-        bullet: !sec.numbered,
-        paraSpaceBefore: 2,
+        bullet: !sec.numbered ? { code: "2022", indent: 10 } : false,
+        valign: "top",
       });
-      ty += 0.38;
+      ty += itemH;
     }
   }
 
@@ -1183,11 +1363,22 @@ async function buildActionTableSlide(pptx, slide, theme, data) {
 
   const headers = data.headers || ["Action", "Owner", "Deadline"];
   const rows = data.rows || [];
-  const colWidths = data.colWidths || null;
+  // Give the action column real width instead of equal splits
+  let colWidths = data.colWidths || null;
+  if (!colWidths && headers.length === 3) {
+    colWidths = [CONTENT_W * 0.55, CONTENT_W * 0.23, CONTENT_W * 0.22];
+  }
 
-  addRichTable(slide, theme, headers, rows, colWidths, MARGIN, 0.68, {
-    headerBg: theme.colors.accent,
+  const tableY = 1.2;
+  addRichTable(slide, theme, headers, rows, colWidths, MARGIN, tableY, {
+    headerBg: theme.colors.dark,
   });
+
+  const takeaway = data.takeaway || data.insight;
+  if (takeaway) {
+    const bandY = Math.min(SLIDE_H - 1.0, tableY + 0.5 * (rows.length + 1) + 0.35);
+    addInsightBox(slide, theme, takeaway, MARGIN, bandY, CONTENT_W);
+  }
 
   if (data.footer) {
     slide.addText(data.footer, {
@@ -1344,7 +1535,7 @@ async function buildClosingSlide(pptx, slide, theme, data) {
   slide.addText(data.title || "Thank You", {
     x: MARGIN, y: SLIDE_H / 2 - 1.1, w: CONTENT_W, h: 0.9,
     fontFace: theme.headingFont,
-    fontSize: 32,
+    fontSize: 38,
     bold: true,
     color: "FFFFFF",
     align: "center",
@@ -1376,9 +1567,11 @@ async function buildClosingSlide(pptx, slide, theme, data) {
 function validateSpec(spec) {
   const warnings = [];
 
-  // No theme
-  if (!spec.theme || (!spec.theme.colors && !spec.theme.accent && !spec.theme.dark && !spec.theme.primary)) {
-    warnings.push("No theme colors specified. Specify theme for brand-appropriate colors.");
+  // No theme (a named string theme like "midnight" is fully valid)
+  const hasNamedTheme = typeof spec.theme === "string" ||
+    (spec.theme && (spec.theme.name || spec.theme.colors || spec.theme.accent || spec.theme.dark || spec.theme.primary));
+  if (!hasNamedTheme) {
+    warnings.push("No theme specified. Use a named theme (midnight, clean, boardroom, forest, ember) or custom colors.");
   }
 
   // Check each slide
@@ -1387,7 +1580,7 @@ function validateSpec(spec) {
   // Layout variety
   const uniqueLayouts = new Set(layouts);
   if (uniqueLayouts.size < 3 && layouts.length > 4) {
-    warnings.push("Only " + uniqueLayouts.size + " layout types used across " + layouts.length + " slides. Use 3+ for visual variety. Available: title, section, kpi, content, two-column, table, dark-table, card-grid, two-box, numbered-cards, priority-list, action-table, image, closing");
+    warnings.push("Only " + uniqueLayouts.size + " layout types used across " + layouts.length + " slides. Use 3+ for visual variety. Available: title, agenda, section, kpi, chart, content, two-column, table, dark-table, card-grid, two-box, numbered-cards, priority-list, action-table, quote, image, closing");
   }
 
   // Consecutive same layouts
@@ -1443,6 +1636,169 @@ function validateSpec(spec) {
 }
 
 // ── Layout dispatch ───────────────────────────────────────────────────
+async function buildChartSlide(pptx, slide, theme, data) {
+  setBg(slide, theme.colors.white);
+  addAccentBar(slide, theme, "top");
+  await addSlideHeader(slide, theme, data.title || "", data.icon, data.iconColor);
+
+  const rawType = (data.chartType || data.chart || "column").toLowerCase();
+  const typeMap = { column: "bar", bar: "bar", line: "line", area: "area", pie: "pie", donut: "doughnut", doughnut: "doughnut", scatter: "scatter" };
+  const pptType = typeMap[rawType] || "bar";
+  const categories = data.categories || [];
+  const seriesIn = data.series || [];
+  const colors = (data.chartColors || theme.chartSeries).map(clean);
+
+  const hasSide = Array.isArray(data.bullets) && data.bullets.length > 0;
+  const chartX = MARGIN;
+  const chartY = 1.25;
+  const chartW = hasSide ? SLIDE_W * 0.6 : SLIDE_W - MARGIN * 2;
+  const chartH = SLIDE_H - chartY - (data.source ? 1.0 : 0.7);
+
+  if (!seriesIn.length || !categories.length) {
+    slide.addText("(No chart data provided)", {
+      x: chartX, y: chartY + chartH / 2 - 0.3, w: chartW, h: 0.6,
+      align: "center", fontFace: theme.bodyFont, fontSize: 12, color: theme.colors.medGray,
+    });
+  } else if (pptType === "pie" || pptType === "doughnut") {
+    slide.addChart(pptType, [{
+      name: seriesIn[0].name || "Share", labels: categories, values: seriesIn[0].values || [],
+    }], {
+      x: chartX, y: chartY, w: chartW, h: chartH,
+      chartColors: colors,
+      holeSize: pptType === "doughnut" ? 55 : 0,
+      showLegend: true, legendPos: "r", legendFontFace: theme.bodyFont,
+      legendFontSize: 10, legendColor: theme.colors.textMed,
+      showValue: false,
+      dataLabelFontFace: theme.bodyFont, dataLabelFontSize: 9,
+      dataLabelColor: theme.colors.textDark,
+      showPercent: true,
+    });
+  } else {
+    slide.addChart(pptType, seriesIn.map((s) => ({
+      name: s.name || "Series", labels: categories, values: s.values || [],
+    })), {
+      x: chartX, y: chartY, w: chartW, h: chartH,
+      chartColors: colors,
+      barDir: rawType === "bar" ? "bar" : "col",
+      barGrouping: data.stacked ? "stacked" : "clustered",
+      barGapWidthPct: 40,
+      lineSize: 2.5,
+      lineSmooth: !!data.smooth,
+      showLegend: seriesIn.length > 1, legendPos: "b",
+      legendFontFace: theme.bodyFont, legendFontSize: 10, legendColor: theme.colors.textMed,
+      catAxisLabelFontFace: theme.bodyFont, catAxisLabelFontSize: 9,
+      catAxisLabelColor: theme.colors.medGray, catAxisLineShow: false,
+      valAxisLabelFontFace: theme.bodyFont, valAxisLabelFontSize: 9,
+      valAxisLabelColor: theme.colors.medGray, valAxisLineShow: false,
+      valGridLine: { style: "solid", color: clean(theme.colors.lightGray), size: 0.5 },
+      catGridLine: { style: "none" },
+      showValue: !!data.showValues,
+      dataLabelFontFace: theme.bodyFont, dataLabelFontSize: 8.5,
+      dataLabelColor: theme.colors.textMed,
+      valAxisLabelFormatCode: data.valueFormat ||
+        (Math.max(...seriesIn.flatMap((s) => s.values || [0])) >= 10000 ? "$#,##0,\"K\"" : "#,##0"),
+      valAxisMajorUnit: data.valAxisMajorUnit ||
+        (() => {
+          const mx = Math.max(...seriesIn.flatMap((s) => s.values || [0]));
+          const rough = mx / 4;
+          const mag = Math.pow(10, Math.floor(Math.log10(Math.max(rough, 1))));
+          return Math.ceil(rough / mag) * mag;
+        })(),
+      chartArea: { fill: { color: clean(theme.colors.white) }, border: { none: true } },
+      plotArea: { fill: { color: clean(theme.colors.white) }, border: { none: true } },
+    });
+  }
+
+  if (hasSide) {
+    const sideX = chartX + chartW + 0.4;
+    const sideW = SLIDE_W - sideX - MARGIN;
+    const bulletRuns = data.bullets.slice(0, 6).map((b) => ({
+      text: String(b),
+      options: { bullet: { code: "2022", indent: 12 }, paraSpaceAfter: 10, breakLine: true },
+    }));
+    if (data.sideTitle) {
+      slide.addText(data.sideTitle, {
+        x: sideX, y: chartY, w: sideW, h: 0.4,
+        fontFace: theme.headingFont, fontSize: 13, bold: true, color: theme.colors.textDark,
+      });
+    }
+    slide.addText(bulletRuns, {
+      x: sideX, y: data.sideTitle ? chartY + 0.5 : chartY, w: sideW, h: chartH - 0.5,
+      fontFace: theme.bodyFont, fontSize: 12, color: theme.colors.textMed,
+      valign: "top",
+    });
+  }
+
+  if (data.source) {
+    slide.addText("Source: " + data.source, {
+      x: MARGIN, y: SLIDE_H - 0.65, w: SLIDE_W - MARGIN * 2, h: 0.3,
+      fontFace: theme.bodyFont, fontSize: 8.5, italic: true, color: theme.colors.textLight,
+    });
+  }
+}
+
+async function buildAgendaSlide(pptx, slide, theme, data) {
+  setBg(slide, theme.colors.white);
+  addAccentBar(slide, theme, "top");
+  await addSlideHeader(slide, theme, data.title || "Agenda", data.icon, data.iconColor);
+
+  const items = (data.items || []).slice(0, 8).map((it) =>
+    typeof it === "string" ? { title: it } : it);
+  const twoCol = items.length > 4;
+  const perCol = twoCol ? Math.ceil(items.length / 2) : items.length;
+  const colW = twoCol ? (SLIDE_W - MARGIN * 2 - 0.6) / 2 : SLIDE_W - MARGIN * 2;
+  const startY = 1.7;
+  const rowH = Math.min(1.15, (SLIDE_H - startY - 0.5) / perCol);
+
+  items.forEach((item, i) => {
+    const col = twoCol ? Math.floor(i / perCol) : 0;
+    const row = twoCol ? i % perCol : i;
+    const x = MARGIN + col * (colW + 0.6);
+    const y = startY + row * rowH;
+    slide.addText(String(i + 1).padStart(2, "0"), {
+      x, y, w: 0.85, h: rowH - 0.15,
+      fontFace: theme.headingFont, fontSize: 26, bold: true,
+      color: theme.colors.accent, valign: "top",
+    });
+    slide.addText(item.title || "", {
+      x: x + 0.95, y: y + 0.03, w: colW - 0.95, h: 0.4,
+      fontFace: theme.headingFont, fontSize: 15, bold: true,
+      color: theme.colors.textDark, valign: "top",
+    });
+    if (item.subtitle) {
+      slide.addText(item.subtitle, {
+        x: x + 0.95, y: y + 0.42, w: colW - 0.95, h: rowH - 0.5,
+        fontFace: theme.bodyFont, fontSize: 10.5, color: theme.colors.textMed, valign: "top",
+      });
+    }
+  });
+}
+
+async function buildQuoteSlide(pptx, slide, theme, data) {
+  setBg(slide, theme.colors.dark);
+  slide.addText("“", {
+    x: MARGIN, y: 0.5, w: 2.2, h: 2.0,
+    fontFace: theme.headingFont, fontSize: 120, bold: true,
+    color: theme.colors.accent,
+  });
+  slide.addText(data.quote || "", {
+    x: SLIDE_W * 0.14, y: 2.1, w: SLIDE_W * 0.72, h: 3.0,
+    fontFace: theme.headingFont, fontSize: Math.max(18, Math.min(28, 900 / Math.max(1, String(data.quote || "").length / 4))),
+    italic: true, color: "FFFFFF", align: "center", valign: "middle",
+  });
+  const attribution = [data.attribution, data.role].filter(Boolean).join("  ·  ");
+  if (attribution) {
+    slide.addShape("rect", {
+      x: SLIDE_W / 2 - 0.5, y: 5.45, w: 1.0, h: 0.03,
+      fill: { color: clean(theme.colors.accent) }, line: { type: "none" },
+    });
+    slide.addText(attribution, {
+      x: SLIDE_W * 0.2, y: 5.6, w: SLIDE_W * 0.6, h: 0.5,
+      fontFace: theme.bodyFont, fontSize: 12, color: theme.colors.lightGray, align: "center",
+    });
+  }
+}
+
 const BUILDERS = {
   title:           buildTitleSlide,
   section:         buildSectionSlide,
@@ -1458,6 +1814,9 @@ const BUILDERS = {
   "action-table":  buildActionTableSlide,
   image:           buildImageSlide,
   closing:         buildClosingSlide,
+  chart:           buildChartSlide,
+  agenda:          buildAgendaSlide,
+  quote:           buildQuoteSlide,
 };
 
 // ── Main ──────────────────────────────────────────────────────────────
@@ -1492,7 +1851,8 @@ async function main() {
   const theme = buildTheme(spec);
   const pptx  = new PptxGenJS();
 
-  pptx.layout = "LAYOUT_WIDE";  // 10 x 7.5 inches
+  pptx.layout = "LAYOUT_WIDE";  // 13.3 x 7.5 inches — keep in sync with SLIDE_W/SLIDE_H
+  pptx.theme = { headFontFace: theme.headingFont, bodyFontFace: theme.bodyFont, lang: "en-US" };
   pptx.author  = "Hermes Rich Slide Builder";
   pptx.subject = spec.title || "Presentation";
   pptx.title   = spec.title || "Presentation";
@@ -1509,6 +1869,8 @@ async function main() {
     const data    = slideSpec.data || {};
     const builder = BUILDERS[layout] || buildContentSlide;
     const slide   = pptx.addSlide();
+    const notes   = slideSpec.notes || data.notes;
+    if (notes) slide.addNotes(String(notes));
     builtSlides.push({ slide, layout });
 
     try {
@@ -1539,6 +1901,7 @@ async function main() {
     }
   }
 
+  fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
   await pptx.writeFile({ fileName: outputFile });
   process.stdout.write(JSON.stringify({ success: true, slides: slideSpecs.length, output: outputFile, specWarnings: specWarnings }) + "\n");
 }

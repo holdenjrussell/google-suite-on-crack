@@ -1,0 +1,32 @@
+{
+  "name": "clean",
+  "fonts": {
+    "heading": "Montserrat",
+    "body": "Inter"
+  },
+  "palette": {
+    "primary": "#1E3A5F",
+    "accent": "#2563EB",
+    "accent2": "#0EA5E9",
+    "bg": "#FFFFFF",
+    "surface": "#F1F5F9",
+    "surface2": "#E2E8F0",
+    "text": "#0F172A",
+    "muted": "#64748B",
+    "border": "#CBD5E1",
+    "good": "#15803D",
+    "goodBg": "#DCFCE7",
+    "bad": "#B91C1C",
+    "badBg": "#FEE2E2",
+    "warn": "#B45309",
+    "warnBg": "#FEF3C7",
+    "chartSeries": [
+      "#2563EB",
+      "#0EA5E9",
+      "#8B5CF6",
+      "#F59E0B",
+      "#10B981",
+      "#EF4444"
+    ]
+  }
+}

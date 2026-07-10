@@ -1,0 +1,32 @@
+{
+  "name": "midnight",
+  "fonts": {
+    "heading": "Montserrat",
+    "body": "Inter"
+  },
+  "palette": {
+    "primary": "#0F172A",
+    "accent": "#6366F1",
+    "accent2": "#22D3EE",
+    "bg": "#FFFFFF",
+    "surface": "#F3F4F8",
+    "surface2": "#E5E7F0",
+    "text": "#111827",
+    "muted": "#6B7280",
+    "border": "#D1D5DB",
+    "good": "#047857",
+    "goodBg": "#D1FAE5",
+    "bad": "#BE123C",
+    "badBg": "#FFE4E6",
+    "warn": "#B45309",
+    "warnBg": "#FEF3C7",
+    "chartSeries": [
+      "#6366F1",
+      "#0891B2",
+      "#A78BFA",
+      "#F59E0B",
+      "#34D399",
+      "#FB7185"
+    ]
+  }
+}
