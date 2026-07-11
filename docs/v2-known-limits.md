@@ -19,12 +19,18 @@ reports). Ranked by likelihood of biting.
    banded ranges in the same batch.
 5. **Transactionality** — multi-chunk batchUpdates (>400 requests) are not
    atomic; a mid-build failure leaves a partial spreadsheet. No auto-cleanup.
-6. **Slides chart frame** — LibreOffice renders a hairline chart frame that
-   pptxgenjs cannot fully suppress; verify in Google Slides after conversion
-   (post-auth `slides export --format png`).
+6. **Slides chart frame** — LibreOffice and Google Slides render a hairline
+   chart frame that pptxgenjs cannot fully suppress. Live Google QA confirmed
+   it is cosmetic and does not clip data or labels.
 7. **Offline validator** — schema + light contract checks only; it cannot
    catch every semantic rule (e.g. table/banding overlap). The codex payload
-   audit loop covers that gap until live-QA (`sheets qa`) is available.
-8. **Live E2E pending re-auth** — everything above validated offline
-   (discovery-schema + adversarial audits). First post-auth action: build the
-   fixture live, run `gog sheets qa` + `slides export`, and do one vision pass.
+   audit loop plus live `sheets qa` covers that semantic gap.
+8. **PNG resolution** — `slides export --format png` uses Google Slides'
+   official `getThumbnail` endpoint at LARGE size (1600px wide). Use PDF export
+   when a higher-resolution render is required.
+
+Live E2E completed on 2026-07-10 after OAuth recovery: native Sheets, Slides,
+and Docs were created in Drive, exported through Google, inspected page by
+page, and edit paths/formulas were verified. The run fixed offset-table header
+corruption, native-table number-format loss, chart/footer overlap, clipped text,
+Slides PNG export, and Google-imported chart category labels.

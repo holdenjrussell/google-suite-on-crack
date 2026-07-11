@@ -13,6 +13,7 @@
 #     "google-generativeai>=0.5.0",
 #     "Pillow>=10.0.0",
 #     "python-docx>=1.1.0",
+#     "markitdown[pptx]>=0.1.3",
 # ]
 # ///
 """Google Workspace API helper -- Slides, Docs, Sheets, Drive.
@@ -688,6 +689,21 @@ def _vision_qa_slides(image_paths, spec_warnings=None):
     if not image_paths:
         return {"skipped": True, "reason": "no slide images provided"}
 
+    # Rendering is always local. External AI vision is deliberately opt-in so
+    # an unrelated stale API key cannot turn a successful QA render into a
+    # false failure (and so the command never makes surprise paid API calls).
+    # The normal Codex workflow inspects the emitted images directly.
+    if os.environ.get("GOG_ENABLE_EXTERNAL_VISION_QA", "").lower() not in {
+        "1", "true", "yes", "on"
+    }:
+        return {
+            "skipped": True,
+            "reason": (
+                "External vision QA disabled by default; inspect visualQA images "
+                "with Codex or set GOG_ENABLE_EXTERNAL_VISION_QA=1"
+            ),
+        }
+
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY")
 
@@ -1052,17 +1068,58 @@ def cmd_slides_qa(args):
 
 
 def cmd_slides_export(args):
-    """Export a presentation as PDF, PPTX, PNG, or SVG."""
+    """Export a presentation as PDF/PPTX or Google-rendered page PNGs."""
+    if args.format == "png":
+        import urllib.request
+
+        slides_svc = _slides_service()
+        presentation = slides_svc.presentations().get(
+            presentationId=args.presentation_id,
+            fields="slides(objectId)",
+        ).execute()
+        pages = presentation.get("slides", [])
+
+        requested = pathlib.Path(args.output or "presentation-png")
+        if requested.suffix.lower() == ".png":
+            output_dir = requested.parent
+            stem = requested.stem
+        else:
+            output_dir = requested
+            stem = "slide"
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        exported = []
+        for index, page in enumerate(pages, start=1):
+            thumb = slides_svc.presentations().pages().getThumbnail(
+                presentationId=args.presentation_id,
+                pageObjectId=page["objectId"],
+                thumbnailProperties_mimeType="PNG",
+                thumbnailProperties_thumbnailSize="LARGE",
+            ).execute()
+            out_path = output_dir / f"{stem}-{index:02d}.png"
+            with urllib.request.urlopen(thumb["contentUrl"], timeout=30) as response:
+                out_path.write_bytes(response.read())
+            exported.append(str(out_path))
+
+        print(json.dumps({
+            "format": "png",
+            "count": len(exported),
+            "pages": exported,
+            "source": "Google Slides getThumbnail LARGE",
+        }, indent=2))
+        return
+
     drive = _drive_service()
     mime_map = {
         "pdf": "application/pdf",
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "png": "image/png",
-        "svg": "image/svg+xml",
     }
     mime = mime_map.get(args.format)
     if not mime:
-        print(f"ERROR: Unsupported format '{args.format}'. Use: {', '.join(mime_map.keys())}", file=sys.stderr)
+        print(
+            f"ERROR: Unsupported format '{args.format}'. Use: pdf, pptx, png",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     content = drive.files().export(fileId=args.presentation_id, mimeType=mime).execute()
@@ -2353,6 +2410,58 @@ def _build_rich_document(spec, output_path):
     return output_path
 
 
+def _normalize_pptx_chart_categories(pptx_path):
+    """Rewrite one-level chart categories for Google Slides compatibility.
+
+    PptxGenJS 3.x serializes even a flat label list as multiLvlStrRef. Google
+    Slides imports that chart but replaces the category labels with 1..N.
+    A true single-level list is equivalent OOXML as strRef/strCache and is
+    preserved by both PowerPoint/LibreOffice and Google Slides.
+    """
+    import os
+    import zipfile
+
+    source = pathlib.Path(pptx_path)
+    replacement_count = 0
+    temp_path = source.with_name(f".{source.name}.{uuid.uuid4().hex}.tmp")
+    pattern = re.compile(
+        r"<c:multiLvlStrRef>(.*?)<c:multiLvlStrCache>(.*?)"
+        r"</c:multiLvlStrCache>\s*</c:multiLvlStrRef>",
+        re.DOTALL,
+    )
+
+    def normalize(match):
+        nonlocal replacement_count
+        cache = match.group(2)
+        levels = re.findall(r"<c:lvl>(.*?)</c:lvl>", cache, re.DOTALL)
+        if len(levels) != 1:
+            return match.group(0)
+        cache_prefix = re.sub(
+            r"<c:lvl>.*?</c:lvl>", "", cache, flags=re.DOTALL
+        )
+        replacement_count += 1
+        return (
+            "<c:strRef>" + match.group(1) + "<c:strCache>" +
+            cache_prefix + levels[0] + "</c:strCache></c:strRef>"
+        )
+
+    try:
+        with zipfile.ZipFile(source, "r") as src, zipfile.ZipFile(
+            temp_path, "w"
+        ) as dst:
+            for info in src.infolist():
+                data = src.read(info.filename)
+                if info.filename.startswith("ppt/charts/chart") and info.filename.endswith(".xml"):
+                    text = data.decode("utf-8")
+                    data = pattern.sub(normalize, text).encode("utf-8")
+                dst.writestr(info, data)
+        os.replace(temp_path, source)
+    finally:
+        if temp_path.exists():
+            temp_path.unlink()
+    return replacement_count
+
+
 def _build_rich_presentation(spec, output_path):
     """Build a rich .pptx file from a JSON spec using pptxgenjs (Node).
 
@@ -2380,6 +2489,8 @@ def _build_rich_presentation(spec, output_path):
         shutil.rmtree(tmp_dir, ignore_errors=True)
     if result.returncode != 0:
         raise RuntimeError(f"Rich slide builder failed: {result.stderr.strip()}")
+
+    _normalize_pptx_chart_categories(output_path)
 
     # Parse spec warnings from stderr lines
     spec_warnings = []
@@ -4822,8 +4933,11 @@ def build_parser():
     # slides export
     p = slides_sub.add_parser("export", help="Export presentation")
     p.add_argument("presentation_id")
-    p.add_argument("--format", required=True, choices=["pdf", "pptx", "png", "svg"])
-    p.add_argument("--output", help="Output file path")
+    p.add_argument("--format", required=True, choices=["pdf", "pptx", "png"])
+    p.add_argument(
+        "--output",
+        help="Output file path; for PNG, directory or filename stem for all pages",
+    )
 
     # slides build-rich
     p = slides_sub.add_parser("build-rich", help="Build complete presentation from JSON spec (pptxgenjs)")

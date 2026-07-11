@@ -672,27 +672,11 @@ class TabCompiler:
         # native table OR banding fallback
         rng = _grid_range(self.sheet_id, header_r, c0, table_end_r, c0 + n_cols - 1)
         if native and len(rows) > 0:
-            col_props = []
-            for i, col in enumerate(columns):
-                ctype = col.get("type", "text")
-                # columnIndex is TABLE-relative, not sheet-relative
-                prop = {"columnIndex": i, "columnName": col.get("header", f"Col{i}"),
-                        "columnType": TABLE_COLUMN_TYPES.get(ctype, "TEXT")}
-                if ctype == "dropdown":
-                    opts = [o.get("value") if isinstance(o, dict) else str(o)
-                            for o in col.get("options", [])]
-                    opts = [str(o) for o in opts if o not in (None, "")]
-                    if opts:
-                        prop["dataValidationRule"] = {"condition": {
-                            "type": "ONE_OF_LIST",
-                            "values": [{"userEnteredValue": o} for o in opts]}}
-                    else:
-                        # DROPDOWN without options is API-invalid; downgrade
-                        self.warnings.append(
-                            f"table {block.get('name')}: dropdown column "
-                            f"{col.get('header')!r} has no options — using TEXT")
-                        prop["columnType"] = "TEXT"
-                col_props.append(prop)
+            # Google currently corrupts neighboring headers when columnName is
+            # supplied for an offset table, while typed table columns also
+            # normalize away custom number formats. The cells are already
+            # strongly typed and formatted, so let AddTable infer its columns
+            # from the populated range and keep validation as grid rules below.
             self.requests.append({"addTable": {"table": {
                 "name": _safe_table_name(block.get("name") or f"Table_{self.sheet_id}_{r0}",
                                          self.used_table_names),
@@ -702,8 +686,25 @@ class TabCompiler:
                     "firstBandColorStyle": _cs(pal["bg"]),
                     "secondBandColorStyle": _cs(pal["surface"]),
                 },
-                "columnProperties": col_props,
             }}})
+            # addTable column typing normalizes number formats (for example,
+            # CURRENCY gains decimals and DOUBLE loses a custom ratio suffix).
+            # Reapply only the requested number format after table creation.
+            for i, col in enumerate(columns):
+                ctype = col.get("type", "text")
+                nf_key = col.get(
+                    "format", COLUMN_TYPE_DEFAULTS.get(ctype, (None,))[0]
+                )
+                nfd = _number_format(nf_key)
+                if nfd:
+                    self.post_requests.append({"repeatCell": {
+                        "range": _grid_range(
+                            self.sheet_id, body_first, c0 + i,
+                            r2=body_last, c2=c0 + i
+                        ),
+                        "cell": {"userEnteredFormat": {"numberFormat": nfd}},
+                        "fields": "userEnteredFormat.numberFormat",
+                    }})
             self.tabmeta["tables"].append({"name": block.get("name"), "headerRow": header_r,
                                            "startCol": c0, "nCols": n_cols, "native": True,
                                            "columns": [{"header": col.get("header"),
@@ -718,20 +719,31 @@ class TabCompiler:
                     "firstBandColorStyle": _cs(pal["bg"]),
                     "secondBandColorStyle": _cs(pal["surface"]),
                 }}}})
-            # non-table dropdown/checkbox validation, open-ended so appends inherit
-            for i, col in enumerate(columns):
-                ctype = col.get("type", "text")
-                if ctype == "dropdown" and col.get("options"):
-                    opts = [o["value"] if isinstance(o, dict) else str(o) for o in col.get("options", [])]
-                    self.requests.append({"setDataValidation": {
-                        "range": _grid_range(self.sheet_id, body_first, c0 + i, r2=body_last, c2=c0 + i),
-                        "rule": {"condition": {"type": "ONE_OF_LIST",
-                                               "values": [{"userEnteredValue": o} for o in opts]},
-                                 "showCustomUi": True, "strict": False}}})
-                elif ctype == "checkbox":
-                    self.requests.append({"setDataValidation": {
-                        "range": _grid_range(self.sheet_id, body_first, c0 + i, r2=body_last, c2=c0 + i),
-                        "rule": {"condition": {"type": "BOOLEAN"}, "showCustomUi": True}}})
+
+        # Dropdown/checkbox validation is a grid rule for both native-table and
+        # banding paths. This survives AddTable inference and keeps chip UI.
+        for i, col in enumerate(columns):
+            ctype = col.get("type", "text")
+            if ctype == "dropdown" and col.get("options"):
+                opts = [o["value"] if isinstance(o, dict) else str(o)
+                        for o in col.get("options", [])]
+                self.requests.append({"setDataValidation": {
+                    "range": _grid_range(
+                        self.sheet_id, body_first, c0 + i,
+                        r2=body_last, c2=c0 + i
+                    ),
+                    "rule": {"condition": {
+                        "type": "ONE_OF_LIST",
+                        "values": [{"userEnteredValue": o} for o in opts]
+                    }, "showCustomUi": True, "strict": False}}})
+            elif ctype == "checkbox":
+                self.requests.append({"setDataValidation": {
+                    "range": _grid_range(
+                        self.sheet_id, body_first, c0 + i,
+                        r2=body_last, c2=c0 + i
+                    ),
+                    "rule": {"condition": {"type": "BOOLEAN"},
+                             "showCustomUi": True}}})
 
         # dropdown option tints via conditional formats (works for both paths)
         for i, col in enumerate(columns):
@@ -764,7 +776,7 @@ class TabCompiler:
                     for row in rows:
                         if i < len(row) and row[i] is not None:
                             longest = max(longest, len(str(row[i])))
-                    width = min(420, max(80, int(longest * 7.2) + 24))
+                    width = min(560, max(80, int(longest * 7.2) + 24))
                 else:
                     width = default_w or 100
             self.col_px[c0 + i] = int(width)
@@ -855,6 +867,11 @@ class TabCompiler:
                 h_rows = -(-int(pos["heightPx"]) // DEFAULT_ROW_PX)
             else:
                 h_rows = int(pos.get("hRows", 18))
+            # Chart pixel height is derived from DEFAULT_ROW_PX. Materialize
+            # those row heights so Google places the next block below the
+            # overlay instead of using its shorter implicit row default.
+            for row in range(r, r + h_rows):
+                self.row_px.setdefault(row, DEFAULT_ROW_PX)
             self.cursor = max(self.cursor, r + h_rows + 3)
 
     def block_pivot(self, block):
