@@ -785,8 +785,9 @@ class TabCompiler:
             self.tabmeta["columns"] = [
             {"header": col.get("header"), "type": col.get("type", "text"),
              "format": col.get("format"), "formula": col.get("formula"),
-             "options": col.get("options"), "width": col.get("width")}
-            for col in columns]
+             "options": col.get("options"),
+             "width": self.col_px.get(c0 + i, col.get("width"))}
+            for i, col in enumerate(columns)]
         if "bodyFirstRow" not in self.tabmeta:
             self.tabmeta["bodyFirstRow"] = body_first + 1
             self.tabmeta["headerRow"] = header_r + 1
@@ -1712,13 +1713,9 @@ def append_rows(sheets_svc, spreadsheet_id, sheet_name, data_rows, dry_run=False
                     "bandedRange": {"bandedRangeId": band["bandedRangeId"], "range": nb},
                     "fields": "range"}})
 
-    # re-fit text column widths
-    if columns:
-        for i, col in enumerate(columns):
-            if col.get("type", "text") == "text" and not col.get("width"):
-                requests.append({"autoResizeDimensions": {"dimensions": {
-                    "sheetId": sid, "dimension": "COLUMNS",
-                    "startIndex": start_col + i, "endIndex": start_col + i + 1}}})
+    # Preserve the established table widths. Google auto-resize can choose a
+    # narrower width than the original compiler, which makes long existing
+    # labels clip in PDF/PNG exports after an otherwise unrelated append.
 
     if dry_run:
         return {"dryRun": True, "requestCount": len(requests),
