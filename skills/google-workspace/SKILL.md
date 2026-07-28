@@ -242,6 +242,8 @@ For automated updates involving PDF parsing or external lookups: stage into a `N
 | Shell `ARG_MAX` on huge `--data` | Inline JSON too big | Batch writes ~200 rows, or `--spec-file` |
 | "Node not found" | Node.js missing | Node ≥22 in PATH |
 | Slide builder "Cannot find module" | node_modules missing | `npm ci` in `scripts/rich-slide-builder/` (and `rich-doc-builder/`) |
+| `docs build-rich` fails with `ENOENT` in a temp directory | `--title` contains `/` or another path-separator character and is reused as a temp filename | Use a filename-safe title (for example, `FBA Feb 15 Plus`, not `FBA 2/15+`) |
+| Need to verify a built Google Doc | Current wrapper has no `docs info`, `docs read`, or `docs render` subcommands | Use `gog docs get <id>` for structural readback and `gog docs export <id> --format pdf|docx --output <path>` for render/export QA |
 
 ## Skill sync topology (RULE 9 details)
 
