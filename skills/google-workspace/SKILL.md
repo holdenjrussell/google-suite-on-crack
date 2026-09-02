@@ -237,7 +237,8 @@ For automated updates involving PDF parsing or external lookups: stage into a `N
 | "invalid_grant: Token has been expired or revoked" | Refresh token dead | Re-run `setup_oauth.py` (browser) |
 | 403 on export of big Sheets / `exportSizeLimitExceeded` | Export size cap | `sheets read` in 500-1000 row chunks |
 | 404 from Drive permissions on Shared Drive files | Missing `supportsAllDrives=True` | Use gog share paths (already pass it) |
-| `Range exceeds grid limits` on write | Tab grid smaller than target range | `updateSheetProperties` to grow `columnCount`, retry |
+| `Range exceeds grid limits` on write | Tab grid has fewer columns than the target range | Use `updateSheetProperties` to grow `columnCount`, then retry |
+| `sheets apply` fails with `Attempting to write row ... beyond the last requested row of: 199` | New tabs created inside `apply` default to 200 rows, but the spec contains a larger table | Confirm the target tabs do not already exist, pre-create each with `gog sheets add-tab <id> --title "Tab Name"` (the command creates a 1000-row grid), rerun `apply --dry-run` plus `validate_requests.py`, then run `apply` |
 | `JSONDecodeError` on `sheets read` of 3k+ rows | Truncated output | Chunk reads 500-1000 rows |
 | Shell `ARG_MAX` on huge `--data` | Inline JSON too big | Batch writes ~200 rows, or `--spec-file` |
 | "Node not found" | Node.js missing | Node ≥22 in PATH |
