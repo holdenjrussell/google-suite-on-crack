@@ -29,4 +29,9 @@ if [ ! -f "$CREDS_FILE" ]; then
     exit 1
 fi
 
+if [ "${1:-}" = "drive" ] && [ "${2:-}" = "inventory" ]; then
+    shift 2
+    exec uv run --no-sync "$SCRIPT_DIR/drive_inventory.py" "$@"
+fi
+
 exec uv run --no-sync "$SCRIPT_DIR/google_workspace.py" "$@"
