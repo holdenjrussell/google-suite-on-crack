@@ -73,6 +73,14 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "403"):
             module.inventory(Drive([RuntimeError("403")]), "root")
 
+    def test_folder_map_keeps_empty_descendants_beyond_five_levels(self):
+        responses = [{"files": [item("child" + str(i), module.FOLDER_MIME)]} for i in range(8)]
+        result = module.inventory(Drive(responses + [{"files": []}]), "root")
+        self.assertEqual(result["media_count"], 0)
+        self.assertEqual(len(result["folder_tree"]), 9)
+        self.assertEqual(result["folder_tree"][-1]["path"], "/".join("child" + str(i) for i in range(8)))
+        self.assertEqual(result["folder_tree"][-1]["parent_folder_id"], "child6")
+
     def test_invalid_or_unavailable_root_is_not_complete(self):
         for root in [{"id": "wrong", "mimeType": module.FOLDER_MIME}, item("root"), {"id": "root", "mimeType": module.FOLDER_MIME, "trashed": True}]:
             with self.subTest(root=root), self.assertRaises(ValueError):

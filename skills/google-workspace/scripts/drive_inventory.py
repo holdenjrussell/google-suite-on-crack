@@ -70,6 +70,8 @@ def inventory(drive, folder_id):
         "checked_at": datetime.now(timezone.utc).isoformat(),
         "complete_for_direct_folder_tree": True,
         "pages": pages, "folders": len(visited),
+        "folder_tree": [{**root, "path": "", "parent_folder_id": None}]
+            + [item for item in items if item["mimeType"] == FOLDER_MIME],
         "media_count": len(media), "media": media,
         "shortcuts_not_followed": shortcuts,
         "other_files": [item for item in items if item not in media and item["mimeType"] != FOLDER_MIME],
